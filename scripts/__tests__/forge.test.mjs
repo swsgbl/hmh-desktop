@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -299,7 +299,10 @@ test('resolveCli:npm .cmd shim → node.exe + node_modules 真身脚本(无 shel
     const r = resolveCli('ag');
     assert.ok(/node(\.exe)?$/i.test(r.bin), `bin 应是 node 可执行,得 ${r.bin}`);
     assert.equal(r.prefix.length, 1);
-    assert.equal(r.prefix[0].toLowerCase(), js.toLowerCase());
+    // 临时目录可能以 8.3 短名出现(GitHub 的 windows runner 是 runner~1),where 给回来的是长名:
+    // 两边都取真实路径再比,别拿字符串硬比
+    const real = (p) => realpathSync.native(p).toLowerCase();
+    assert.equal(real(r.prefix[0]), real(js));
   } finally {
     process.env.PATH = prevPath;
     rmSync(dir, { recursive: true, force: true });
