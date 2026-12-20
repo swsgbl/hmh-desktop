@@ -1,0 +1,160 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "通用",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "外观",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "内核",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "审批",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "模型服务",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "关于",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-about",
+      "items": [
+        {
+          "role": "text",
+          "name": "应用",
+          "bounds": [
+            298,
+            102,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "版本",
+          "bounds": [
+            306,
+            138,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "v44.7.0",
+          "bounds": [
+            810,
+            138,
+            44,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "检查更新…",
+          "bounds": [
+            306,
+            172,
+            76,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "开源许可",
+          "bounds": [
+            298,
+            220,
+            52,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Inter(SIL Open Font License 1.1)",
+          "bounds": [
+            306,
+            252,
+            548,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Lucide(ISC License)",
+          "bounds": [
+            306,
+            281,
+            548,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "字体与图标随应用本地打包,不从网络加载。",
+          "bounds": [
+            298,
+            304,
+            230,
+            15
+          ]
+        }
+      ]
+    }
+  ]
+}

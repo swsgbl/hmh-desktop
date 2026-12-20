@@ -1,0 +1,105 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "Choose the runtime",
+          "bounds": [
+            302,
+            221,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "group",
+          "name": "Choose the runtime",
+          "bounds": [
+            302,
+            259,
+            556,
+            192
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Download & install the full hmh CLI (recommended) Installs to ~/.hmharness-global from the npm registry (user directory only; automatic mirror fallback)",
+          "bounds": [
+            302,
+            259,
+            556,
+            72
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Use the built-in kernel Works offline, connects immediately (built-in hmharness )",
+          "bounds": [
+            302,
+            337,
+            556,
+            54
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Skip (demo mode) Explore the UI with fake data; re-run setup later from Settings",
+          "bounds": [
+            302,
+            397,
+            556,
+            54
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Uses the global config ~/.hmharness by default: config, providers and session history are shared with CLI / TUI / the web app on port 7788.",
+          "bounds": [
+            314,
+            472,
+            499,
+            34
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Back",
+          "bounds": [
+            292,
+            545,
+            68,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Cancel",
+          "bounds": [
+            362,
+            545,
+            69,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Start installing",
+          "bounds": [
+            743,
+            545,
+            115,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

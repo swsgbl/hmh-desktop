@@ -1,0 +1,220 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "Overview",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Files",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Diff",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Evidence",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Logs",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Remote",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Repos",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-remote",
+      "items": [
+        {
+          "role": "text",
+          "name": "Phone remote control",
+          "bounds": [
+            817,
+            104,
+            133,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Host state",
+          "bounds": [
+            825,
+            138,
+            57,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Running (v0.23.60)",
+          "bounds": [
+            1022,
+            137,
+            116,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Autostart",
+          "bounds": [
+            825,
+            168,
+            51,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "off",
+          "bounds": [
+            1121,
+            167,
+            17,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Phone URL:",
+          "bounds": [
+            825,
+            198,
+            66,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "http://172.24.94.6:7788",
+          "bounds": [
+            983,
+            195,
+            155,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Stop remote access",
+          "bounds": [
+            825,
+            226,
+            148,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Enable autostart (always online after login)",
+          "bounds": [
+            825,
+            262,
+            287,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "How to use: connect the phone to the same WiFi as this computer → open the URL above in the phone browser → tap the pair button to pair by QR code (no password, pairs once). You can also open http://127.0.0.1:7788 on this computer to see the pairing QR.",
+          "bounds": [
+            817,
+            315,
+            324,
+            89
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Once enabled, the daemon starts at Windows login — the phone can connect any time; disabling stops that.",
+          "bounds": [
+            817,
+            422,
+            321,
+            34
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Stop only ends the current process (temporary); with autostart enabled it returns at next login.",
+          "bounds": [
+            817,
+            473,
+            296,
+            34
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Note: devices on the LAN can reach the page once started (pairing/token checked inside); stop it when not in use. Same service as the CLI hmh web.",
+          "bounds": [
+            817,
+            524,
+            322,
+            52
+          ]
+        }
+      ]
+    }
+  ]
+}

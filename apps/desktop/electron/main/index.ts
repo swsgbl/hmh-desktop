@@ -12,27 +12,36 @@
  * 经 50ms 批量推给 renderer;sendTask/approve/interrupt/sessions 全部转发
  * 给 host —— fake 与真实 hmharness desktop-host 走同一条代码路径。
  */
-import { app, BrowserWindow, dialog, ipcMain, session, shell, Tray, Notification, Menu, nativeImage, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, session, shell, Tray, Notification, Menu, nativeImage, nativeTheme } from 'electron';
 import { join, dirname, basename, isAbsolute, resolve } from 'node:path';
 import { existsSync, realpathSync, readFileSync } from 'node:fs';
 import { createWriteStream } from 'node:fs';
 import { writeFile, readFile, stat, rename } from 'node:fs/promises';
-import { homedir, networkInterfaces } from 'node:os';
+import { homedir, networkInterfaces, release } from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { DesktopRuntimeSupervisor, DesktopHostClient, envelopeFromFrame, type HostState } from '@hmh-desktop/host-adapter';
-import { isEventEnvelope, type EventEnvelope } from '@hmh-desktop/contracts';
-import { attachUiVerify } from './uiverify.ts';
+import { DesktopRuntimeSupervisor, DesktopHostClient, DesktopHttpError, envelopeFromFrame, fakeProbeModels, probeModels, type HostEndpoint, type HostState, type ProbeResult } from '@hmh-desktop/host-adapter';
+import { isEventEnvelope, keyPageFor, parseProbeInput, type EventEnvelope } from '@hmh-desktop/contracts';
+import { attachUiVerify, type UiVerifyHooks } from './uiverify.ts';
+import { attachMaterialShots, type MaterialShotsApi } from './materialshots.ts';
 import { attachVisualRegression } from './visualregression.ts';
+import { chromeFor, windowBgFor, type MaterialTier } from './chrome.ts';
 import { installTarget, resolveInstalledEntry, startCliInstall, type InstallProgress } from './installer.ts';
 import { orderedCheckChannels, downloadCandidates, normalizeChannel, normalizeRelease, pickInstallerAsset, sizeMatches, summarizeCheckFailures, cmpVersion, type LatestRelease, type ReleaseAsset, type UpdateChannelId, type UpdateRepos } from './updater-channels.ts';
 import { createForge, forgeFixtures, checkHost, checkRepo, checkState, type ForgeActionKind, type ForgeHost, type ForgeService } from './forge.ts';
+import { resolveAttachedRuntime, resolveRuntime, type RuntimeFallback } from './runtime-resolve.ts';
+import { AttachedRuntimeSupervisor } from './attached-host.ts';
+import { streamChunkPayload } from './stream-chunk.ts';
 
 const here = import.meta.dirname ?? '.';
 const isDev = process.env.HMH_DESKTOP_DEV === '1';
 const rendererDevUrl = process.env.HMH_DESKTOP_RENDERER_URL ?? '';
 const preloadPath = join(here, '../preload/index.cjs');
+// 验收 / 导出系运行(UIVERIFY,以及经由它的结构导出与图库)关闭 Chromium 的原生窗口遮挡检测:共享桌面上被测窗口会被别的窗口
+// 完全挡住,Chromium 随即判 hidden、停止出帧,scroll 事件不再派发(实测:visibility=hidden、4 秒出 1 帧;窗口置顶也挡不住)。
+// 只影响带 HMH_DESKTOP_UIVERIFY 的测试运行,产品运行不变
+if (process.env.HMH_DESKTOP_UIVERIFY === '1') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 /* ---- 日志脱敏:token/authorization 永不进控制台 ---- */
 const secrets: string[] = [];
@@ -68,8 +77,18 @@ if (!app.requestSingleInstanceLock()) {
     mode: 'fake' | 'real';
     runtimeEntry: string | null;
   }
-  let supervisor: DesktopRuntimeSupervisor | null = null;
+  /** 自己 spawn 的 host,或(dev 专用)附着上去的外部内核。 */
+  let supervisor: DesktopRuntimeSupervisor | AttachedRuntimeSupervisor | null = null;
   let client: DesktopHostClient | null = null;
+  /** 测试模式的收尾先停掉自己 spawn 的 host:app.exit 不发 before-quit,会绕过文件末尾那条「先停 host 再退」;
+   *  host 子进程还活着时浏览器进程的收尾会间歇卡在它身上,直到子进程结束(2026-12-09 实测:停掉子进程后约 1s 内正常退出)。 */
+  const stopHost = async (): Promise<void> => {
+    if (supervisor !== null) await supervisor.stop().catch(() => undefined);
+  };
+  const exitTestMode = async (code: number): Promise<void> => {
+    await stopHost();
+    app.exit(code);
+  };
   let bridge: BridgeSnapshot = { hostState: 'stopped', hostPort: null, hostVersion: null, lastError: null, mode: 'fake', runtimeEntry: null };
   /** 事件批量缓冲:高频 SSE 不逐条过 IPC,50ms 批量 flush(渲染不卡)。 */
   let eventBuffer: EventEnvelope[] = [];
@@ -104,8 +123,9 @@ if (!app.requestSingleInstanceLock()) {
       if (!w.isDestroyed()) w.webContents.send('menu:action', a);
     }
   };
+  const mainWindow = (): BrowserWindow | undefined => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
   function focusMainWindow(): void {
-    const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
+    const win = mainWindow();
     if (win === undefined) return;
     if (win.isMinimized()) win.restore();
     win.show();
@@ -128,7 +148,7 @@ if (!app.requestSingleInstanceLock()) {
   }
   function notifyEvent(env: EventEnvelope): void {
     // 验收/截图/渲染探针/视觉回归模式静默(不往用户桌面弹测试通知)
-    if (process.env.HMH_DESKTOP_UIVERIFY === '1' || process.env.HMH_DESKTOP_SNAPSHOT !== undefined || process.env.HMH_DESKTOP_RENDER_TEST === '1' || process.env.HMH_DESKTOP_VISREG === '1') return;
+    if (process.env.HMH_DESKTOP_UIVERIFY === '1' || process.env.HMH_DESKTOP_SNAPSHOT !== undefined || process.env.HMH_DESKTOP_RENDER_TEST === '1' || process.env.HMH_DESKTOP_VISREG === '1' || process.env.HMH_DESKTOP_MATERIAL_SHOTS !== undefined) return;
     if (!Notification.isSupported()) return;
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
     const focused = win?.isFocused() ?? false;
@@ -147,19 +167,77 @@ if (!app.requestSingleInstanceLock()) {
     }
   }
 
-  /* ---- 自定义标题栏(2026-10-11 用户反馈:亮色模式顶部黑条=原生菜单栏
-     不跟主题;菜单与设置重复) ---- 方案:隐藏式标题栏 + titleBarOverlay
-     (颜色随主题),菜单栏 autoHide(Alt 呼出)且精简为系统级能力;
-     常用动作走 renderer 标题栏 ☰ 主菜单(唯一入口)。 */
-  // v4 DSH 设计语言:overlay 色跟随 titlebar 的 bg-layer-1(浅 #fff/深 #16181d)
-  const chromeFor = (dark: boolean): { color: string; symbolColor: string } =>
-    dark ? { color: '#16181d', symbolColor: '#f5f6f8' } : { color: '#ffffff', symbolColor: '#0f1115' };
-  function applyChrome(dark: boolean): void {
+  /* ---- 窗口材质阶梯 + 标题栏 overlay(蓝本 §3 / §5.8)----
+     隐藏式标题栏:原生窗口控制由 titleBarOverlay 提供,不自绘红绿灯。
+     档位全自动,不许手动分支:① Win11 22H2+ 且系统透明效果开、应用开关关 → acrylic;
+     ② 系统关闭透明效果(nativeTheme.prefersReducedTransparency)/ 应用内"减少透明度" /
+     Win10 → 不透明;③ 旋钮 HMH_DESKTOP_MATERIAL=off|auto。
+     Electron 44.7.0 实测(桌面级截图,证据 evidence/apple-design/material/):
+     backgroundColor 带 alpha(#RRGGBB00)+ backgroundMaterial:'acrylic' 即透出系统材质,
+     不需要 transparent:true;titleBarOverlay.color 必须全透明(#00000000),否则右上角
+     原生窗口控制下面是一块不透明色块;关材质时必须同时把底色改回不透明——只关材质
+     会得到整窗透视。官方文档:backgroundMaterial 取值 auto|none|mica|acrylic|tabbed,
+     "including behind the non-client area","only supported on Windows 11 22H2 and up";
+     backgroundColor 的 alpha "#AARRGGBB format is supported if transparent is set to true"
+     (本机实测不设 transparent 也生效,故不加 transparent 以保持窗口类不变)。
+     原生窗口控制条底色按 主题 × 材质档 取值,策略与实测依据见 ./chrome.ts。 */
+  interface MaterialState { tier: MaterialTier; reduceTransparency: boolean; systemReduced: boolean; supported: boolean }
+  const MATERIAL_KNOB = (process.env.HMH_DESKTOP_MATERIAL ?? 'auto').trim().toLowerCase() || 'auto';
+  if (MATERIAL_KNOB !== 'off' && MATERIAL_KNOB !== 'auto') {
+    logInfo('material', `unknown HMH_DESKTOP_MATERIAL="${MATERIAL_KNOB.slice(0, 20)}", using auto`);
+  }
+  let reduceTransparencyPref = false;
+  let chromeDark = nativeTheme.shouldUseDarkColors;
+  let acrylicAccepted = true; // setBackgroundMaterial 被平台拒绝后置 false,自动落到不透明档
+
+  function windowsAcrylicSupported(): boolean {
+    if (process.platform !== 'win32') return false;
+    const build = Number(release().split('.')[2]);
+    return Number.isInteger(build) && build >= 22621; // Windows 11 22H2
+  }
+  function materialState(): MaterialState {
+    const systemReduced = nativeTheme.prefersReducedTransparency;
+    const supported = windowsAcrylicSupported() && acrylicAccepted;
+    const tier: MaterialTier = MATERIAL_KNOB === 'off' ? 'off'
+      : supported && !systemReduced && !reduceTransparencyPref ? 'acrylic' : 'off';
+    return { tier, reduceTransparency: reduceTransparencyPref, systemReduced, supported };
+  }
+
+  function applyMaterial(): void {
+    let st = materialState();
     for (const w of BrowserWindow.getAllWindows()) {
-      if (!w.isDestroyed()) {
-        try { w.setTitleBarOverlay(chromeFor(dark)); } catch { /* 仅 Windows 支持 */ }
+      if (w.isDestroyed()) continue;
+      try {
+        // 先开材质再透明底、先不透明底再关材质:任何一帧都不出现"透明底 + 无材质"的透视窗
+        if (st.tier === 'acrylic') w.setBackgroundMaterial('acrylic');
+        w.setBackgroundColor(windowBgFor(chromeDark, st.tier));
+        if (st.tier !== 'acrylic') w.setBackgroundMaterial('none');
+        w.setTitleBarOverlay(chromeFor(chromeDark, st.tier));
+      } catch (err) {
+        acrylicAccepted = false;
+        st = materialState();
+        try {
+          w.setBackgroundColor(windowBgFor(chromeDark, 'off'));
+          w.setTitleBarOverlay(chromeFor(chromeDark, 'off'));
+        } catch { /* 平台不支持 overlay:保持不透明窗口即可 */ }
+        logInfo('material', `acrylic rejected by platform, falling back to opaque (${String(err).slice(0, 80)})`);
       }
+      w.webContents.send('chrome:material', st);
     }
+    logInfo('material', `tier=${st.tier} supported=${st.supported} systemReduced=${st.systemReduced} pref=${st.reduceTransparency} knob=${MATERIAL_KNOB}`);
+  }
+  nativeTheme.on('updated', () => { applyMaterial(); });
+
+  /* ---- 本地偏好(userData/preferences.json;只存 UI 偏好,不进 runtime config) ---- */
+  const prefsFile = (): string => join(app.getPath('userData'), 'preferences.json');
+  async function loadPrefs(): Promise<{ reduceTransparency: boolean }> {
+    try {
+      const v = JSON.parse(await readFile(prefsFile(), 'utf8')) as { reduceTransparency?: unknown };
+      return { reduceTransparency: v.reduceTransparency === true };
+    } catch { return { reduceTransparency: false }; }
+  }
+  async function savePrefs(next: { reduceTransparency: boolean }): Promise<void> {
+    await writeFile(prefsFile(), JSON.stringify(next, null, 2), 'utf8').catch(() => undefined);
   }
 
   /* ---- 应用内更新(2026-10-26:自研轻量更新器,零依赖;GitHub Releases 通道)
@@ -334,9 +412,21 @@ if (!app.requestSingleInstanceLock()) {
     app.exit(0);
   }
 
+  /** 原生应用菜单栏:仅 Alt 呼出(autoHideMenuBar),保留系统级能力(剪贴板 / 窗口)与全部应用入口。
+   *  应用内交互一律走 renderer 的自绘菜单(蓝本 §5.6;系统托盘菜单保持原生)。这里的快捷键只显示
+   *  不注册(registerAccelerator: false)——真正的处理在 renderer 的 keydown,避免重复触发。 */
   function buildAppMenu(): void {
-    // 精简:只保留 UI 没有的系统级能力(剪贴板/窗口);其余唯一入口在 UI。
     const template: Array<Electron.MenuItemConstructorOptions> = [
+      {
+        label: '文件',
+        submenu: [
+          { label: '新建会话', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: (): void => sendMenuAction('new-session') },
+          { label: '设置…', accelerator: 'CmdOrCtrl+,', registerAccelerator: false, click: (): void => sendMenuAction('open-settings') },
+          { label: '键盘快捷键', accelerator: 'CmdOrCtrl+/', registerAccelerator: false, click: (): void => sendMenuAction('shortcuts') },
+          { type: 'separator' },
+          { role: 'quit', label: '退出' },
+        ],
+      },
       {
         label: '编辑',
         submenu: [
@@ -358,56 +448,56 @@ if (!app.requestSingleInstanceLock()) {
           { role: 'close', label: '关闭' },
         ],
       },
+      {
+        label: '帮助',
+        submenu: [
+          { label: '手机远程控制', click: (): void => sendMenuAction('open-remote') },
+          {
+            label: '语言',
+            submenu: [
+              { label: '中文', click: (): void => sendMenuAction('locale-zh') },
+              { label: 'English', click: (): void => sendMenuAction('locale-en') },
+            ],
+          },
+          { type: 'separator' },
+          {
+            label: '检查更新…',
+            click: (): void => {
+              if (updateState.downloaded) { applyUpdate(); return; }
+              void checkForUpdates().then((st) => {
+                const newer = st.latest !== null && (cmpVersion(st.currentVersion, st.latest) < 0 || UPDATE_FORCE_TAG !== '');
+                showInfoBox({
+                  type: 'info',
+                  title: '检查更新',
+                  message: newer
+                    ? `发现新版本 v${st.latest}!`
+                    : (st.error !== '' ? `检查失败:${st.error}` : `已是最新版本(v${st.currentVersion})`),
+                  detail: newer ? `${st.notes}\n\n安装包正在后台下载,完成后工具栏的更新胶囊可一键"重启更新"(无需打开下载页)。` : '',
+                });
+              });
+            },
+          },
+          {
+            label: '关于 HMH Desktop',
+            click: (): void => {
+              showInfoBox({
+                type: 'info',
+                title: '关于 HMH Desktop',
+                message: 'HMH Desktop',
+                detail: `app v${app.getVersion()} · 更新通道:${updateState.channel || '-'}\nruntime: hmharness ${bridge.hostVersion ?? '(未连接)'}${useBundledRuntime ? '(内置)' : ''}\n模式: ${bridge.mode === 'real' ? (useBundledRuntime ? '真实 hmharness(内置 runtime)' : '真实 hmharness(外部安装)') : '演示(假数据)'}\n\n与 CLI / TUI / 网页版共享同一 HMH_HOME。`,
+              });
+            },
+          },
+        ],
+      },
     ];
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   }
-  /** 标题栏 ☰ 主菜单(常用动作的唯一入口;视图态经 menu:action 转发)。 */
-  function popupMainMenu(): void {
-    const send = (a: string): void => {
-      for (const w of BrowserWindow.getAllWindows()) {
-        if (!w.isDestroyed()) w.webContents.send('menu:action', a);
-      }
-    };
-    const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
-    if (win === undefined) return;
-    Menu.buildFromTemplate([
-      { label: '新建会话', accelerator: 'CmdOrCtrl+N', click: (): void => send('new-session') },
-      { label: '设置', accelerator: 'CmdOrCtrl+Shift+P', click: (): void => send('open-settings') },
-      { label: '快捷键', accelerator: 'CmdOrCtrl+/', click: (): void => send('shortcuts') },
-      { type: 'separator' },
-      { label: '手机远程控制', click: (): void => send('open-remote') },
-      { type: 'separator' },
-      {
-        label: updateState.downloaded ? `重启并安装更新(v${updateState.latest ?? '?'})` : '检查更新…',
-        click: (): void => {
-          if (updateState.downloaded) { applyUpdate(); return; }
-          void checkForUpdates().then((st) => {
-            const newer = st.latest !== null && (cmpVersion(st.currentVersion, st.latest) < 0 || UPDATE_FORCE_TAG !== '');
-            const detail = newer ? `${st.notes}\n\n安装包正在后台下载,完成后顶部横幅会出现"重启更新"一键安装(无需打开下载页)。` : '';
-            void dialog.showMessageBox(win, {
-              type: 'info',
-              title: '检查更新',
-              message: newer
-                ? `发现新版本 v${st.latest}!`
-                : (st.error !== '' ? `检查失败:${st.error}` : `已是最新版本(v${st.currentVersion})`),
-              detail,
-            });
-          });
-        },
-      },
-      {
-        label: '关于 HMH Desktop',
-        click: (): void => {
-          void dialog.showMessageBox(win, {
-            type: 'info',
-            title: '关于 HMH Desktop',
-            message: 'HMH Desktop',
-            detail: `app v${app.getVersion()} · 更新通道:${updateState.channel || '-'}\nruntime: hmharness ${bridge.hostVersion ?? '(未连接)'}${useBundledRuntime ? '(内置)' : ''}\n模式: ${bridge.mode === 'real' ? (useBundledRuntime ? '真实 hmharness(内置 runtime)' : '真实 hmharness(外部安装)') : '演示(假数据)'}\n\n与 CLI / TUI / 网页版共享同一 HMH_HOME。`,
-          });
-        },
-      },
-      { label: '退出', role: 'quit' },
-    ]).popup({ window: win });
+  /** 信息对话框(原生菜单栏的"关于 / 检查更新"用):有主窗口时挂在它上面(模态),没有就独立弹出。 */
+  function showInfoBox(options: Electron.MessageBoxOptions): void {
+    const win = mainWindow();
+    if (win === undefined) void dialog.showMessageBox(options);
+    else void dialog.showMessageBox(win, options);
   }
 
   /* ---- 手机远程控制(03 号:Web 7788 是浏览器/远程/手机入口,ADR-005:
@@ -504,16 +594,12 @@ if (!app.requestSingleInstanceLock()) {
             }
             lastEventId = env.eventId;
             pushEvent(env);
-          } else if (frame.event === 'delta' || frame.event === 'line') {
-            try {
-              const d = JSON.parse(frame.data) as { sessionId?: string; k?: string; chunk?: string; text?: string };
-              const payload = frame.event === 'delta'
-                ? { sessionId: d.sessionId ?? '', kind: d.k ?? 'text', chunk: String(d.chunk ?? '') }
-                : { sessionId: d.sessionId ?? '', kind: 'line', chunk: String(d.text ?? '') };
-              for (const w of BrowserWindow.getAllWindows()) {
-                if (!w.isDestroyed()) w.webContents.send('bridge:stream-chunk', payload);
-              }
-            } catch { /* malformed stream frame: skip */ }
+          } else if (frame.event === 'delta' || frame.event === 'line' || frame.event === 'approvalDone') {
+            const payload = streamChunkPayload(frame);
+            if (payload === null) continue; // 畸形流块:跳过
+            for (const w of BrowserWindow.getAllWindows()) {
+              if (!w.isDestroyed()) w.webContents.send('bridge:stream-chunk', payload);
+            }
           }
         }
         return; // 流正常结束(host 关闭)
@@ -664,6 +750,7 @@ if (!app.requestSingleInstanceLock()) {
 
   let runtimeEntry = ''; // 当前实际使用的真实 runtime 入口(''=未接)
   let useBundledRuntime = false; // v5:是否在用内置 runtime(关于/面板标注)
+  let runtimeFallback: RuntimeFallback | null = null; // 保存的入口失效后改道的记录(进程内,供界面说明)
 
   /** 内置 runtime(v5 开箱即用):打包后随 extraResources 平铺在 resources/;
      dev 用仓库内构建产物(scripts/bundle-runtime.mjs)。自包含单文件,无 tsx、
@@ -717,42 +804,75 @@ if (!app.requestSingleInstanceLock()) {
       || process.env.HMH_DESKTOP_FAKE === '1';
   }
 
+  /** host 就绪(首次启动、crash 自愈后的重启、或 dev 附着成功):端口/token 都是新的,
+      重建桥客户端并重新订阅 SSE(renderer 的 EventStore 靠 eventId 去重)。 */
+  function onHostReady(ep: HostEndpoint, real: boolean): void {
+    client = new DesktopHostClient(`http://127.0.0.1:${ep.port}`, ep.token);
+    sseAbort?.abort();
+    sseAbort = new AbortController();
+    lastEventId = '';
+    void pumpEvents();
+    logInfo('host', `bridge ready on 127.0.0.1:${ep.port} (runtime ${ep.version}, mode ${bridge.mode}${real ? `, entry=${runtimeEntry}${useBundledRuntime ? ' [bundled]' : ''}` : ''})`);
+  }
+
+  function noteHostStartFailure(err: unknown): void {
+    const detail = (() => { try { return JSON.stringify(err); } catch { return String(err); } })().slice(0, 400);
+    bridge = { ...bridge, hostState: 'failed', lastError: detail };
+    logInfo('host', `start failed: ${detail}`);
+  }
+
   /** 发现顺序:显式覆盖(含向导选择:外部入口/内置路径/演示)> 内置开关
      (HMH_DESKTOP_BUNDLED=1)> 外部发现(dev 相邻仓库 / where hmh / npm 全局 /
      向导安装目录 / 源码位置)> 内置兜底。外部优先=老用户继续用自己装的版本;
      内置=新机器装完直连真实内核。HMH_DESKTOP_FAKE=1 或 runtime.json demo=true
-     (向导"演示模式"选择,持久)进演示。 */
+     (向导"演示模式"选择,持久)进演示。保存的入口已不存在时不进演示:
+     丢弃它、按原顺序重新解析,并把修正结果落盘(runtime-resolve.ts)。 */
   async function startHost(): Promise<void> {
     const repoRoot = join(here, '..', '..', '..', '..'); // apps/desktop/dist-electron/main → repo root
     const packaged = app.isPackaged;
-    const cfg = await loadRuntimeConfig();
-    const forceFake = process.env.HMH_DESKTOP_FAKE === '1' || cfg.demo;
-    const forceBundled = process.env.HMH_DESKTOP_BUNDLED === '1';
-    const override = cfg.entry;
-    const adjacent = join(repoRoot, '..', 'hmharness', 'packages', 'web', 'src', 'desktop-host.ts');
-    const bundled = bundledRuntimePath(repoRoot);
-    const bundledReady = existsSync(bundled);
-    // 解析(结果归一:override=bundled 路径→内置;源码 .ts 需 tsx;
-    // npm 安装 .js 编译产物直跑;bundled=自包含 cjs 直跑)
-    let entry = '';
-    useBundledRuntime = false;
-    if (forceFake) {
-      // 演示模式
-    } else if (override !== '') {
-      entry = override;
-      if (override === bundled) useBundledRuntime = true; // 向导选"内置精简内核"的持久形态
-    } else if (forceBundled) {
-      if (bundledReady) { entry = bundled; useBundledRuntime = true; }
-      else logInfo('host', 'HMH_DESKTOP_BUNDLED=1 但内置 runtime 缺失(先跑 scripts/bundle-runtime.mjs)');
-    } else {
-      entry = packaged ? detectRealEntry() : (existsSync(adjacent) ? adjacent : detectRealEntry());
-      if (entry === '' && bundledReady) { entry = bundled; useBundledRuntime = true; }
+    // dev 专用(WDRV1):附着到一个已经在运行的内核,不 spawn。值不合法时拒绝启动任何内核 ——
+    // 悄悄忽略会回落到下面的正常解析,那样对着的就是用户的真实 ~/.hmharness。
+    const attach = resolveAttachedRuntime(packaged, process.env.HMH_DESKTOP_DEV_RUNTIME);
+    if (attach.kind !== 'off') {
+      if (attach.kind === 'invalid') {
+        bridge = { ...bridge, hostState: 'failed', lastError: `HMH_DESKTOP_DEV_RUNTIME rejected: ${attach.reason}` };
+        logInfo('host', `HMH_DESKTOP_DEV_RUNTIME rejected: ${attach.reason} - not starting any host`);
+        return;
+      }
+      runtimeEntry = attach.baseUrl;
+      bridge = { ...bridge, mode: 'real', runtimeEntry: `${attach.baseUrl} (attached)` };
+      supervisor = new AttachedRuntimeSupervisor(
+        { onStateChange: broadcastHostState, onReady: (ep) => onHostReady(ep, true) },
+        { baseUrl: attach.baseUrl, port: attach.port, token: process.env.HMH_DESKTOP_DEV_RUNTIME_TOKEN ?? '' },
+      );
+      try {
+        await supervisor.start();
+      } catch (err) {
+        noteHostStartFailure(err);
+      }
+      return;
     }
+    const cfg = await loadRuntimeConfig();
+    const plan = resolveRuntime({
+      forceFake: process.env.HMH_DESKTOP_FAKE === '1' || cfg.demo,
+      forceBundled: process.env.HMH_DESKTOP_BUNDLED === '1',
+      savedEntry: cfg.entry,
+      packaged,
+      adjacent: join(repoRoot, '..', 'hmharness', 'packages', 'web', 'src', 'desktop-host.ts'),
+      bundled: bundledRuntimePath(repoRoot),
+      exists: existsSync,
+      detectExternal: detectRealEntry,
+      log: (m) => logInfo('host', m),
+    });
+    if (plan.persist !== null) await saveRuntimeConfig(plan.persist);
+    const entry = plan.entry;
+    const useReal = plan.mode === 'real';
     runtimeEntry = entry;
-    const useReal = entry !== '' && (useBundledRuntime || existsSync(entry));
+    useBundledRuntime = plan.bundled;
+    runtimeFallback = plan.fallback;
     bridge = {
       ...bridge,
-      mode: useReal ? 'real' : 'fake',
+      mode: plan.mode,
       runtimeEntry: useReal ? (useBundledRuntime ? `${entry} (bundled)` : entry) : null,
     };
     let spec: { command: string; args: string[]; env: Record<string, string>; cwd?: string };
@@ -794,23 +914,13 @@ if (!app.requestSingleInstanceLock()) {
     }
     supervisor = new DesktopRuntimeSupervisor(spec, {
       onStateChange: broadcastHostState,
-      // 首次启动与 crash 自愈后的重启都会走这里:端口/token 都是新的,
-      // 重建桥客户端并重新订阅 SSE(renderer 的 EventStore 靠 eventId 去重)
-      onReady: (ep) => {
-        client = new DesktopHostClient(`http://127.0.0.1:${ep.port}`, ep.token);
-        sseAbort?.abort();
-        sseAbort = new AbortController();
-        lastEventId = '';
-        void pumpEvents();
-        logInfo('host', `bridge ready on 127.0.0.1:${ep.port} (runtime ${ep.version}, mode ${bridge.mode}${useReal ? `, entry=${runtimeEntry}${useBundledRuntime ? ' [bundled]' : ''}` : ''})`);
-      },
+      // 首次启动与 crash 自愈后的重启都会走这里
+      onReady: (ep) => onHostReady(ep, useReal),
     });
     try {
       await supervisor.start();
     } catch (err) {
-      const detail = (() => { try { return JSON.stringify(err); } catch { return String(err); } })().slice(0, 400);
-      bridge = { ...bridge, hostState: 'failed', lastError: detail };
-      logInfo('host', `start failed: ${detail}`);
+      noteHostStartFailure(err);
     }
   }
 
@@ -881,10 +991,19 @@ if (!app.requestSingleInstanceLock()) {
     return realForge;
   }
 
+  /** 模型服务配置(KEY1)的探测:假主机模式用替身(不联网),真实模式发一次 GET。全应用只有这一处为探测发请求。 */
+  const runProviderProbe = (baseUrl: string, apiKey: string): Promise<ProbeResult> =>
+    (bridge.mode === 'fake' ? fakeProbeModels : probeModels)(net.fetch, baseUrl, apiKey);
+  /** 探测与密钥页外开的执行点:验收(UIVERIFY)把它们换成计数替身 —— 链接不真的打开浏览器,还能数出「不许的地址一次都没探测」。 */
+  const keySetup = {
+    probe: runProviderProbe,
+    openKeyPage: (url: string): void => { void shell.openExternal(url); },
+  };
+
   function registerIpc(): void {
     ipcMain.handle('bridge:get-state', (event) => {
       if (!senderTrusted(event.senderFrame)) return { error: 'untrusted sender' };
-      return { ...bridge, droppedFrames };
+      return { ...bridge, droppedFrames, material: materialState(), appVersion: app.getVersion(), runtimeFallback };
     });
 
     ipcMain.handle('bridge:sessions', (event) =>
@@ -927,16 +1046,20 @@ if (!app.requestSingleInstanceLock()) {
       return { ok: true };
     });
 
-    // ---- 标题栏主题同步(浅色模式不再有黑条)+ ☰ 主菜单 ----
+    // ---- 标题栏主题同步(overlay 符号色与不透明回退色随主题)+ 材质开关 ----
     ipcMain.handle('bridge:chrome-theme', (event, dark: unknown) => {
       if (!senderTrusted(event.senderFrame)) return { error: 'untrusted sender', code: 'FORBIDDEN' };
-      applyChrome(dark === true);
+      chromeDark = dark === true;
+      applyMaterial();
       return { ok: true };
     });
-    ipcMain.handle('bridge:popup-main-menu', (event) => {
+    ipcMain.handle('bridge:set-reduce-transparency', async (event, enabled: unknown) => {
       if (!senderTrusted(event.senderFrame)) return { error: 'untrusted sender', code: 'FORBIDDEN' };
-      popupMainMenu();
-      return { ok: true };
+      if (typeof enabled !== 'boolean') return { error: 'enabled must be a boolean', code: 'BAD_REQUEST' };
+      reduceTransparencyPref = enabled;
+      await savePrefs({ reduceTransparency: enabled });
+      applyMaterial();
+      return { ok: true, material: materialState() };
     });
 
     // ---- 手机远程控制(7788 web 守护;用户显式启动,ADR-005 不默认开 LAN) ----
@@ -1250,6 +1373,22 @@ if (!app.requestSingleInstanceLock()) {
       return hostCall(event, (c) => c.postJson<{ ok: boolean }>('/api/providers', body));
     });
 
+    // ---- 模型服务配置(KEY1):拉模型列表。先过地址守卫(只许 https,或 http 且主机是本机):不过就回错误,一次 fetch 都不发 ----
+    ipcMain.handle('bridge:provider-probe', (event, input: unknown) => {
+      if (!senderTrusted(event.senderFrame)) return { error: 'untrusted sender', code: 'FORBIDDEN' };
+      const ask = parseProbeInput(input);
+      return ask.ok ? keySetup.probe(ask.baseUrl, ask.apiKey) : ask;
+    });
+
+    // ---- 模型服务配置(KEY1):用系统浏览器打开服务商的密钥页。渲染进程只能传预设 id,URL 从预设表里取;表里没有的回错误 ----
+    ipcMain.handle('bridge:provider-key-page', (event, id: unknown) => {
+      if (!senderTrusted(event.senderFrame)) return { error: 'untrusted sender', code: 'FORBIDDEN' };
+      const page = keyPageFor(id);
+      if (page === null) return { ok: false, code: 'BAD_REQUEST', error: 'unknown provider' };
+      keySetup.openKeyPage(page);
+      return { ok: true };
+    });
+
     // ---- 工作区(03 §六;切换语义与 web 相同:runtime 单选 cwd) ----
     // 列表同时缓存为 forge 的上传/克隆路径门(允许的工作区根)
     ipcMain.handle('bridge:workspaces', (event) =>
@@ -1278,6 +1417,20 @@ if (!app.requestSingleInstanceLock()) {
       const o = op === 'archive' || op === 'delete' ? op : '';
       if (sid === '' || o === '') return Promise.resolve({ error: 'id and op(archive|delete) required', code: 'BAD_REQUEST' });
       return hostCall(event, (c) => c.postJson<{ ok: boolean }>(`/api/sessions/${encodeURIComponent(sid)}/${o}`, {}));
+    });
+
+    // ---- 会话重命名(runtime POST /api/sessions/:id/rename {title};标题由 runtime 落盘) ----
+    ipcMain.handle('bridge:session-rename', (event, id: unknown, title: unknown) => {
+      const sid = typeof id === 'string' ? id.replace(/[^a-zA-Z0-9_:.@-]/g, '').slice(0, 80) : '';
+      const t = typeof title === 'string' ? title.trim().slice(0, 120) : '';
+      if (sid === '' || t === '') return Promise.resolve({ error: 'id and title required', code: 'BAD_REQUEST' });
+      // runtime 里还没有这个会话(本地新建、尚未发出首条消息)→ NOT_FOUND:视图层留到首条消息发出后再补存
+      return hostCall(event, (c) => c.postJson<{ ok: boolean; title?: string }>(`/api/sessions/${encodeURIComponent(sid)}/rename`, { title: t }).catch((err: unknown) => {
+        if (err instanceof DesktopHttpError && (err.detail.message.startsWith('HTTP 404') || err.detail.message.includes('session not found'))) {
+          return { ok: false, code: 'NOT_FOUND' as const, error: 'session not found' };
+        }
+        throw err;
+      }));
     });
 
     // ---- M4:Diff 面板(只读 git 变更;授权在 runtime) ----
@@ -1396,6 +1549,7 @@ if (!app.requestSingleInstanceLock()) {
 
   async function createWindow(): Promise<BrowserWindow | null> {
     const saved = await loadBounds();
+    const mat = materialState();
     const win = new BrowserWindow({
       width: saved?.width ?? 1440,
       height: saved?.height ?? 900,
@@ -1405,13 +1559,13 @@ if (!app.requestSingleInstanceLock()) {
       minWidth: process.env.HMH_DESKTOP_UIVERIFY === '1' ? 320 : 560,
       minHeight: process.env.HMH_DESKTOP_UIVERIFY === '1' ? 360 : 600,
       show: false,
-      backgroundColor: '#f9fafb', // v4 DSH:浅色默认(bg-base),避免深色闪屏
+      // 随主题的不透明底(避免闪屏);acrylic 档再叠系统材质(见"窗口材质阶梯")
+      backgroundColor: windowBgFor(chromeDark, mat.tier),
       title: 'HMH Desktop',
-      // 隐藏式标题栏:原生窗口控制(overlay 提供)+颜色随主题(renderer 经
-      // chrome-theme 同步)——根治亮色模式顶部黑条;菜单栏 autoHide(Alt 呼出)。
+      // 隐藏式标题栏:原生窗口控制由 overlay 提供;菜单栏 autoHide(Alt 呼出)
       titleBarStyle: 'hidden',
-      // HIG 阶段2:36→44,与 renderer .titlebar 高度一致(不一致会露出/遮住 8px)
-      titleBarOverlay: { ...chromeFor(nativeTheme.shouldUseDarkColors), height: 44 },
+      // overlay 高度 = 统一工具栏高度(不一致会露出/遮住一截);颜色随主题与材质档
+      titleBarOverlay: chromeFor(chromeDark, mat.tier),
       autoHideMenuBar: true,
       webPreferences: {
         preload: preloadPath,
@@ -1422,10 +1576,26 @@ if (!app.requestSingleInstanceLock()) {
         webSecurity: true,
         spellcheck: false,
         devTools: isDev,
+        // 首帧前就拿到材质档位(preload 同步读 argv),避免"不透明 → 半透明"闪一下
+        additionalArguments: [`--hmh-material=${mat.tier}`],
       },
     });
+    if (mat.tier === 'acrylic') {
+      try {
+        win.setBackgroundMaterial('acrylic');
+      } catch (err) {
+        // 平台拒绝材质:立刻回到不透明档(不留"透明底 + 无材质"的透视窗)
+        acrylicAccepted = false;
+        win.setBackgroundColor(windowBgFor(chromeDark, 'off'));
+        try { win.setTitleBarOverlay(chromeFor(chromeDark, 'off')); } catch { /* 无 overlay 的平台 */ }
+        logInfo('material', `acrylic rejected by platform, falling back to opaque (${String(err).slice(0, 80)})`);
+      }
+    }
     win.once('ready-to-show', () => win.show());
     win.on('close', () => { void saveBounds(win); });
+    // 窗口激活/失焦 → renderer data-window-active(失焦时列表选中换未强调色)
+    win.on('focus', () => { if (!win.isDestroyed()) win.webContents.send('window:active', true); });
+    win.on('blur', () => { if (!win.isDestroyed()) win.webContents.send('window:active', false); });
 
     // 只允许加载我们自己的 renderer;任何导航/新窗口一律拒绝
     win.webContents.setWindowOpenHandler(({ url }) => {
@@ -1450,12 +1620,15 @@ if (!app.requestSingleInstanceLock()) {
     win.webContents.once('did-finish-load', () => {
       if (!win.isDestroyed()) {
         win.webContents.send('bridge:host-state', bridge.hostState, { restartCount: 0 });
+        win.webContents.send('chrome:material', materialState());
+        win.webContents.send('window:active', win.isFocused());
       }
     });
     return win;
   }
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    reduceTransparencyPref = (await loadPrefs()).reduceTransparency;
     // UIVERIFY:fake 模式验收须在 startHost 读 env 之前强制 fake;VISREG(视觉回归)同规则
     if (process.env.HMH_DESKTOP_VISREG === '1' || (process.env.HMH_DESKTOP_UIVERIFY === '1' && process.env.HMH_DESKTOP_UIVERIFY_MODE !== 'real')) {
       process.env.HMH_DESKTOP_FAKE = '1';
@@ -1466,7 +1639,11 @@ if (!app.requestSingleInstanceLock()) {
     buildAppMenu();
     // 启动 30s 后静默检查更新(有新版仅后台下载,不打扰;失败静默,下次启动再试)。
     // dev 也检查:行为与打包版一致,且 FORCE_TAG 旋钮下 dev 即可全流程验收。
-    setTimeout(() => { void checkForUpdates(); }, 30_000);
+    // UIVERIFY 不排(真实更新全流程验收 --update-real 除外:它的第一步等的就是这次检查):验收靠主进程推 update:state
+    // 摆更新胶囊,这次检查推来的真实状态会把摆好的胶囊盖掉。
+    if (process.env.HMH_DESKTOP_UIVERIFY !== '1' || process.env.HMH_DESKTOP_UIVERIFY_UPDATE === 'real') {
+      setTimeout(() => { void checkForUpdates(); }, 30_000);
+    }
     // CSP(dev 与 prod 不同;prod 不允许任何远程源)
     const csp = isDev
       ? [
@@ -1491,7 +1668,57 @@ if (!app.requestSingleInstanceLock()) {
     // createWindow 是 async(bounds 恢复);安全自测/渲染自检在窗口就绪后挂载
     void createWindow().then((win) => {
       if (win === null) return;
-      if (process.env.HMH_DESKTOP_UIVERIFY === '1') attachUiVerify(win);
+      if (process.env.HMH_DESKTOP_UIVERIFY === '1') {
+        attachUiVerify(win, {
+          // 当前生效的窗口控制条配色(控制条同色断言用)
+          chromeColor: () => {
+            const tier = materialState().tier;
+            return { ...chromeFor(chromeDark, tier), tier, dark: chromeDark };
+          },
+          // UIVERIFY fake 模式专用:往 fake host 注入事件帧(构造步骤组 / 交付物等确定形态;真实 runtime 无此端点)
+          fakeEmit: async (sessionId, runId, kind, payload) => {
+            if (bridge.mode !== 'fake' || client === null) return false;
+            try {
+              await client.postJson('/api/fake/emit', { sessionId, runId, kind, payload });
+              return true;
+            } catch {
+              return false;
+            }
+          },
+          // UIVERIFY fake 模式专用:直接读 / 改 fake host 的状态(模型服务的三条场景);真实 runtime 没有 /api/fake/*,
+          // 且 bridge.mode 不是 fake 时一律不转发。返回该次请求的 JSON,调不到返回 null。
+          fakeRequest: async (method, path, body) => {
+            if (bridge.mode !== 'fake' || client === null) return null;
+            try {
+              return method === 'POST' ? await client.postJson<unknown>(path, body ?? {}) : await client.getJson<unknown>(path);
+            } catch (err) {
+              // 步骤只会报「fakeRequest 不可用」;没有这行分不清是模式不对还是这次请求失败了
+              console.log(`UIVERIFY-FAKEREQ-ERR ${method} ${path} :: ${String(err).slice(0, 240)}`);
+              return null;
+            }
+          },
+          stopHost,
+          // UIVERIFY keysetup 专用:探测与密钥页外开换成计数替身。探测仍走真实代码(假主机模式 = 替身 / 回环地址 = 真探测)并记下地址;
+          // 密钥页只记 URL,不打开浏览器。返回的计数器由步骤断言。
+          stubKeySetup: () => {
+            const counts = { probes: [] as string[], opened: [] as string[] };
+            keySetup.probe = async (baseUrl, apiKey) => { counts.probes.push(baseUrl); return runProviderProbe(baseUrl, apiKey); };
+            keySetup.openKeyPage = (url) => { counts.opened.push(url); };
+            return counts;
+          },
+        });
+      }
+      const shotsDir = process.env.HMH_DESKTOP_MATERIAL_SHOTS;
+      if (shotsDir !== undefined && shotsDir !== '') {
+        attachMaterialShots(win, {
+          materialState,
+          setReduceTransparency: async (enabled) => {
+            reduceTransparencyPref = enabled;
+            await savePrefs({ reduceTransparency: enabled });
+            applyMaterial();
+          },
+        });
+      }
       // 视觉回归截图钩子:HMH_DESKTOP_VISREG=1,确定性视口截图后退出(scripts/visual-regression.mjs 驱动)
       if (process.env.HMH_DESKTOP_VISREG === '1') attachVisualRegression(win);
       if (process.env.HMH_DESKTOP_SECURITY_TEST === '1') {
@@ -1557,7 +1784,7 @@ if (!app.requestSingleInstanceLock()) {
               } catch (err) {
                 console.log(`DOMPROBE error ${String(err).slice(0, 200)}`);
               }
-              app.exit(0);
+              await exitTestMode(0);
             })();
           }, Number(process.env.HMH_DESKTOP_DOMPROBE_DELAY_MS ?? 9_000));
         });
@@ -1574,10 +1801,10 @@ if (!app.requestSingleInstanceLock()) {
                 )) as number;
                 const ok = n > 0;
                 console.log(`RENDER-TEST ${ok ? 'ok' : 'EMPTY'} rootChildren=${n}`);
-                app.exit(ok ? 0 : 1);
+                await exitTestMode(ok ? 0 : 1);
               } catch (err) {
                 console.log(`RENDER-TEST ERROR ${String(err).slice(0, 120)}`);
-                app.exit(1);
+                await exitTestMode(1);
               }
             })();
           }, 2_500);
@@ -1616,7 +1843,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     await check('window.hmh 只有白名单方法(无 ipcRenderer/额外面)', async () => {
       const r = (await js('Object.keys(window.hmh || {}).sort().join(",")')) as string;
-      const allow = ['applyUpdate', 'approve', 'approvalGet', 'approvalSet', 'browseRuntime', 'checkUpdate', 'chromeTheme', 'cognitive', 'detectRuntime', 'diff', 'exportSession', 'forgeAction', 'forgeIssues', 'forgeLogin', 'forgeOpen', 'forgePrs', 'forgeReleases', 'forgeRepos', 'forgeResolve', 'forgeStatus', 'fsList', 'fsRead', 'fsSearch', 'getState', 'getWizard', 'inject', 'installCli', 'interrupt', 'modelSet', 'onEventBatches', 'onForgeLoginOutput', 'onHostState', 'onInstallProgress', 'onMenuAction', 'onStreamChunks', 'onUpdateState', 'pickDirectory', 'pickFiles', 'popupMainMenu', 'providerSave', 'providers', 'remoteWebAutostart', 'remoteWebStart', 'remoteWebStatus', 'remoteWebStop', 'runtimeInfo', 'sendTask', 'sessionOp', 'sessionPreview', 'sessions', 'setRuntime', 'stopHost', 'wizardComplete', 'workspaces', 'workspaceAdd', 'workspaceUse'];
+      const allow = ['applyUpdate', 'approve', 'approvalGet', 'approvalSet', 'browseRuntime', 'checkUpdate', 'chromeTheme', 'cognitive', 'detectRuntime', 'diff', 'exportSession', 'forgeAction', 'forgeIssues', 'forgeLogin', 'forgeOpen', 'forgePrs', 'forgeReleases', 'forgeRepos', 'forgeResolve', 'forgeStatus', 'fsList', 'fsRead', 'fsSearch', 'getMaterialTier', 'getState', 'getWizard', 'inject', 'installCli', 'interrupt', 'modelSet', 'onEventBatches', 'onForgeLoginOutput', 'onHostState', 'onInstallProgress', 'onMaterialChange', 'onMenuAction', 'onStreamChunks', 'onUpdateState', 'onWindowActive', 'pickDirectory', 'pickFiles', 'providerKeyPage', 'providerProbe', 'providerSave', 'providers', 'remoteWebAutostart', 'remoteWebStart', 'remoteWebStatus', 'remoteWebStop', 'runtimeInfo', 'sendTask', 'sessionOp', 'sessionPreview', 'sessionRename', 'sessions', 'setReduceTransparency', 'setRuntime', 'stopHost', 'wizardComplete', 'workspaces', 'workspaceAdd', 'workspaceUse'];
       const got = r === '' ? [] : r.split(',');
       const unexpected = got.filter((k) => !allow.includes(k));
       return [unexpected.length === 0, `keys=${r}`];
@@ -1665,7 +1892,7 @@ if (!app.requestSingleInstanceLock()) {
       if (!ok) failed += 1;
     }
     console.log(`SECURITY-TEST SUMMARY pass=${results.length - failed}/${results.length}`);
-    app.exit(failed === 0 ? 0 : 1);
+    await exitTestMode(failed === 0 ? 0 : 1);
   }
 
   // 退出:优雅停止自己 spawn 的 host(shutdown 端点 → 兜底只 kill 自己的句柄)

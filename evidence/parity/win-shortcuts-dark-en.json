@@ -1,0 +1,265 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "shortcuts",
+      "items": [
+        {
+          "role": "text",
+          "name": "Keyboard shortcuts",
+          "bounds": [
+            354,
+            151,
+            122,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Command palette",
+          "bounds": [
+            354,
+            184,
+            108,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + K",
+          "bounds": [
+            754,
+            184,
+            46,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "New session",
+          "bounds": [
+            354,
+            214,
+            77,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + N",
+          "bounds": [
+            753,
+            214,
+            47,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Settings (also Ctrl + Shift + P)",
+          "bounds": [
+            354,
+            244,
+            179,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + ,",
+          "bounds": [
+            759,
+            244,
+            41,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Toggle sidebar",
+          "bounds": [
+            354,
+            274,
+            90,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + B",
+          "bounds": [
+            754,
+            274,
+            46,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Toggle inspector",
+          "bounds": [
+            354,
+            304,
+            102,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + Alt + I",
+          "bounds": [
+            727,
+            304,
+            73,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Search sessions",
+          "bounds": [
+            354,
+            334,
+            99,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + F",
+          "bounds": [
+            755,
+            334,
+            45,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "This shortcut help",
+          "bounds": [
+            354,
+            364,
+            109,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + /",
+          "bounds": [
+            758,
+            364,
+            42,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Session list / menu navigation",
+          "bounds": [
+            354,
+            394,
+            180,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "↑ ↓ Enter",
+          "bounds": [
+            740,
+            394,
+            60,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Send (or inject into the running task)",
+          "bounds": [
+            354,
+            424,
+            220,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter",
+          "bounds": [
+            768,
+            424,
+            32,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Newline",
+          "bounds": [
+            354,
+            454,
+            49,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Shift + Enter",
+          "bounds": [
+            725,
+            454,
+            75,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Send in newline mode",
+          "bounds": [
+            354,
+            484,
+            134,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + Enter",
+          "bounds": [
+            731,
+            484,
+            69,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Close the top overlay / menu",
+          "bounds": [
+            354,
+            514,
+            174,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Esc",
+          "bounds": [
+            778,
+            514,
+            22,
+            16
+          ]
+        }
+      ]
+    }
+  ]
+}

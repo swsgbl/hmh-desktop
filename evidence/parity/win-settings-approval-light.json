@@ -1,0 +1,170 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "通用",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "外观",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "内核",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "审批",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "模型服务",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "关于",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-approval",
+      "items": [
+        {
+          "role": "text",
+          "name": "审批模式",
+          "bounds": [
+            298,
+            102,
+            52,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "审批模式",
+          "bounds": [
+            306,
+            138,
+            52,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "审批模式",
+          "bounds": [
+            646,
+            134,
+            208,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "ask(默认,安全)",
+          "bounds": [
+            648,
+            136,
+            100,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "auto(自动批准)",
+          "bounds": [
+            750,
+            136,
+            102,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "自动批准",
+          "bounds": [
+            306,
+            174,
+            52,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "已关闭",
+          "bounds": [
+            818,
+            174,
+            36,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "auto 即时生效并持久;破坏性操作仍受 runtime 审批门约束。",
+          "bounds": [
+            298,
+            219,
+            319,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "运行时(写入 hmharness config)",
+          "bounds": [
+            298,
+            251,
+            172,
+            15
+          ]
+        }
+      ]
+    }
+  ]
+}

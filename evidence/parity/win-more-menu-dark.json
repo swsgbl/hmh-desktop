@@ -1,0 +1,95 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-more",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "新建会话 Ctrl+N",
+          "bounds": [
+            815,
+            55,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "设置… Ctrl+,",
+          "bounds": [
+            815,
+            77,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "键盘快捷键 Ctrl+/",
+          "bounds": [
+            815,
+            99,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "手机远程控制",
+          "bounds": [
+            815,
+            132,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "语言",
+          "bounds": [
+            815,
+            154,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "检查更新…",
+          "bounds": [
+            815,
+            187,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "关于 HMH Desktop",
+          "bounds": [
+            815,
+            209,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "退出",
+          "bounds": [
+            815,
+            242,
+            190,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

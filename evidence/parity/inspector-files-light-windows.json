@@ -1,0 +1,180 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "总览",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "文件",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "变更",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "证据",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "日志",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "远程",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "仓库",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-files",
+      "items": [
+        {
+          "role": "text",
+          "name": "工作区",
+          "bounds": [
+            817,
+            104,
+            39,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "工作区",
+          "bounds": [
+            825,
+            141,
+            36,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-workspace",
+          "bounds": [
+            992,
+            134,
+            146,
+            28
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "添加工作区路径",
+          "bounds": [
+            825,
+            170,
+            233,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "浏览…",
+          "bounds": [
+            1064,
+            170,
+            74,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "文件",
+          "bounds": [
+            817,
+            222,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "上级",
+          "bounds": [
+            825,
+            250,
+            60,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "(选择工作区根)",
+          "bounds": [
+            893,
+            254,
+            80,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-workspace",
+          "bounds": [
+            813,
+            276,
+            335,
+            26
+          ]
+        }
+      ]
+    }
+  ]
+}

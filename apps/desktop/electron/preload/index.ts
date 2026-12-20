@@ -7,6 +7,17 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { EventEnvelope } from '@hmh-desktop/contracts';
 
+/** 与 renderer bridge.ts 的 MaterialStateDto 同形。 */
+interface MaterialStateDto {
+  tier: 'acrylic' | 'off';
+  reduceTransparency: boolean;
+  systemReduced: boolean;
+  supported: boolean;
+}
+/** 主进程建窗时经 additionalArguments 传入的初始材质档位(首帧前同步可读,避免档位切换闪一下)。 */
+const materialArg = process.argv.find((a) => a.startsWith('--hmh-material=')) ?? '';
+const initialMaterialTier = materialArg === '--hmh-material=acrylic' ? 'acrylic' : 'off';
+
 const bridge = {
   getState(): Promise<{
     hostState: string;
@@ -16,9 +27,31 @@ const bridge = {
     mode: 'fake' | 'real';
     runtimeEntry: string | null;
     droppedFrames: number;
+    material: MaterialStateDto;
+    /** 保存的 runtime 入口失效后的改道记录(与 renderer bridge.ts 的 RuntimeFallbackDto 同形)。 */
+    runtimeFallback?: { stale: string; entry: string; kind: 'external' | 'bundled' | 'none' } | null;
     error?: string;
   }> {
     return ipcRenderer.invoke('bridge:get-state');
+  },
+  /** 窗口材质:系统 acrylic 生效时玻璃层半透明,其余不透明(蓝本 §3 材质阶梯)。 */
+  getMaterialTier(): 'acrylic' | 'off' {
+    return initialMaterialTier;
+  },
+  /** 应用内"减少透明度"开关:持久化到 preferences.json,并联动 nativeTheme。 */
+  setReduceTransparency(enabled: boolean): Promise<{ ok: boolean; material: MaterialStateDto } | { error: string; code: string }> {
+    return ipcRenderer.invoke('bridge:set-reduce-transparency', enabled);
+  },
+  onMaterialChange(cb: (st: MaterialStateDto) => void): () => void {
+    const listener = (_e: Electron.IpcRendererEvent, st: unknown): void => cb(st as MaterialStateDto);
+    ipcRenderer.on('chrome:material', listener);
+    return () => ipcRenderer.removeListener('chrome:material', listener);
+  },
+  /** 窗口激活/失焦(失焦时列表选中换未强调色)。 */
+  onWindowActive(cb: (active: boolean) => void): () => void {
+    const listener = (_e: Electron.IpcRendererEvent, active: boolean): void => cb(active);
+    ipcRenderer.on('window:active', listener);
+    return () => ipcRenderer.removeListener('window:active', listener);
   },
   runtimeInfo(): Promise<unknown> {
     return ipcRenderer.invoke('bridge:runtime-info');
@@ -86,9 +119,6 @@ const bridge = {
   chromeTheme(dark: boolean): Promise<unknown> {
     return ipcRenderer.invoke('bridge:chrome-theme', dark);
   },
-  popupMainMenu(): Promise<unknown> {
-    return ipcRenderer.invoke('bridge:popup-main-menu');
-  },
   checkUpdate(): Promise<unknown> {
     return ipcRenderer.invoke('bridge:check-update');
   },
@@ -127,6 +157,14 @@ const bridge = {
   providerSave(provider: { name: string; baseUrl: string; model: string; apiKey?: string }): Promise<unknown> {
     return ipcRenderer.invoke('bridge:provider-save', provider);
   },
+  /** 配置模型服务(KEY1):拉模型列表(地址先过主进程的守卫;结果里不含密钥)。 */
+  providerProbe(input: { baseUrl: string; apiKey: string }): Promise<unknown> {
+    return ipcRenderer.invoke('bridge:provider-probe', { baseUrl: input.baseUrl, apiKey: input.apiKey });
+  },
+  /** 配置模型服务(KEY1):用系统浏览器打开某家服务商的密钥页(只传预设 id)。 */
+  providerKeyPage(id: string): Promise<unknown> {
+    return ipcRenderer.invoke('bridge:provider-key-page', id);
+  },
   workspaces(): Promise<unknown> {
     return ipcRenderer.invoke('bridge:workspaces');
   },
@@ -138,6 +176,10 @@ const bridge = {
   },
   sessionOp(id: string, op: 'archive' | 'delete'): Promise<unknown> {
     return ipcRenderer.invoke('bridge:session-op', id, op);
+  },
+  /** 会话重命名(runtime 权威;标题 ≤120 字符)。 */
+  sessionRename(id: string, title: string): Promise<unknown> {
+    return ipcRenderer.invoke('bridge:session-rename', id, title);
   },
   fsList(path: string): Promise<unknown> {
     return ipcRenderer.invoke('bridge:fs-list', path);

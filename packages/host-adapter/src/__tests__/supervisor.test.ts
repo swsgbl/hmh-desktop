@@ -70,8 +70,10 @@ test('crash → disconnected/restarting → 新实例 ready(自愈,新端口)', 
   const rec = recorder();
   const sup = new DesktopRuntimeSupervisor(fakeSpec(), { token: 'tok-c', maxRestarts: 3, onStateChange: rec.onStateChange });
   const ep1 = await sup.start();
-  // 模拟 runtime 崩溃(die 有 50ms 延迟,先等状态离开 ready 再等自愈)
-  await fetch(`http://127.0.0.1:${ep1.port}/api/fake/die`, { method: 'POST', headers: { 'x-hmh-key': 'tok-c' } });
+  // 模拟 runtime 崩溃(die 有 50ms 延迟,先等状态离开 ready 再等自愈)。
+  // 这个请求只用来触发崩溃:die 先应答、50ms 后退出,机器忙时客户端来不及读完响应,连接被重置(fetch 报错)——
+  // 请求已经送达;没送到的话下面的 waitFor 会超时,不会被这里吞掉
+  await fetch(`http://127.0.0.1:${ep1.port}/api/fake/die`, { method: 'POST', headers: { 'x-hmh-key': 'tok-c' } }).catch(() => undefined);
   const left = await waitFor(() => sup.state !== 'ready', 10_000);
   assert.ok(left, 'die 后状态离开 ready');
   const healed = await waitFor(() => sup.state === 'ready', 15_000);

@@ -1,0 +1,55 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "Configure a model provider",
+          "bounds": [
+            302,
+            323,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "text",
+          "name": "The runtime needs at least one working model provider before sending tasks. Keys are written to the global config ~/.hmharness (shared with the CLI; only the last 4 chars are shown).",
+          "bounds": [
+            314,
+            370,
+            526,
+            34
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Back",
+          "bounds": [
+            292,
+            443,
+            68,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Cancel",
+          "bounds": [
+            362,
+            443,
+            69,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

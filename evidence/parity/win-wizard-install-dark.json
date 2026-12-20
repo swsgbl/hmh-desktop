@@ -1,0 +1,95 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "正在安装 hmh CLI…",
+          "bounds": [
+            302,
+            276,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "text",
+          "name": "未检测到 hmh CLI,已自动开始安装",
+          "bounds": [
+            314,
+            323,
+            184,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "改用内置精简内核",
+          "bounds": [
+            690,
+            322,
+            96,
+            19
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示模式",
+          "bounds": [
+            798,
+            322,
+            48,
+            19
+          ]
+        },
+        {
+          "role": "text",
+          "name": "npm install @hmharness/cli → ~/.hmharness-global(verify 模拟,不落盘)",
+          "bounds": [
+            302,
+            379,
+            427,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "检查 npm…(verify 模拟) npm install @hmharness/cli → ~/.hmharness-global(verify 模拟,不落盘)",
+          "bounds": [
+            314,
+            419,
+            463,
+            32
+          ]
+        },
+        {
+          "role": "button",
+          "name": "上一步",
+          "bounds": [
+            292,
+            490,
+            77,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "取消",
+          "bounds": [
+            371,
+            490,
+            52,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

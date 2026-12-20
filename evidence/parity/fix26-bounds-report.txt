@@ -1,0 +1,84 @@
+FIX-26 · 分段按钮组对齐 Windows · bounds 报告(2026-12-06, HEAD 构建装机; 验证机 KaihongOS 6.1.1.17 / 1280x800; 真实内核 · 浅色 · 中文 · 内容区 1160x696 · --solid 档)
+====================================================================================================
+
+Windows 基准(只读 G:\hmh-desktop-wtA7):
+  app.css L96  .seg        inline-flex(贴合内容) gap 2 height 24 border-box padding 2 圆角 8(--hmh-radius-8) 底 --hmh-fill-secondary
+  app.css L97  .seg button padding 0 10px 圆角 6(--hmh-radius-6) font --hmh-text-callout(12/15) color --hmh-label white-space nowrap
+  app.css L98  .seg button.on  font-weight 500
+  ui.css  L98-104 .seg-thumb  底 --hmh-segment-on(浅 #ffffff tokens L80 / 深 #636368 L195) 阴影 0 1px 2px rgb(0 0 0/12%) + 0 0 0 0.5px rgb(0 0 0/4%) 过渡 200ms
+  panels.css L90 .settings-row  flex justify-content space-between → 分段组右对齐、右边缘与行齐
+  Windows 导出 group h 24 / button h 20(24 − padding 2×2)
+
+深开鸿改动(apps/ohos/entry/src/main/ets/pages/SettingsPage.ets segmented() L401 + 4 调用点; theme/Theme.ets):
+  改前: 每段 Text.layoutWeight(1), 组 .width('100%') 高 segmentedH+4=28 圆角 6, 调用点用 Column().width('62%') 包裹 → 通栏两等分; 未选中字色 label2; 滑块 bgElevated(深色 #2c2c2e)
+  改后: 去 layoutWeight / width 100% / 62% 包裹; 每段 padding 0 10 + lineHeight 15 + 高 20; 组高 24 圆角 8(Metrics.radiusMd); 全部字色 label(含未选中, = app.css L97);
+        滑块色 Th.c.segmentOn(新 token: 浅 #ffffff / 深 #636368); 阴影 radius 2 #1f000000 offsetY 1。行内由标签 Text.layoutWeight(1) 推到右端(= space-between)。
+  单测: apps/ohos/tests/fix26-segmented.test.ts(3/3)。
+
+一、分段组逐项(内容区坐标 [x,y,w,h]; Δ = 深开鸿 − Windows; 容差 ±4)
+----------------------------------------------------------------------------------------------------
+界面                  分段组            改前(ohos)           Windows 基准         改后(ohos)           Δx  Δy   Δw  Δh   结论
+settings-general      语言              [514,145,340,28]     [743,134,111,24]    [743,147,111,24]      0  +13   0   0   ✅ x/w/h 在容差内
+  ├ button 中文                         [745,136,44,20]     [745,149,45,20]       0  +13  +1   0   ✅
+  └ button English                      [791,136,61,20]     [792,149,60,20]      +1  +13  -1   0   ✅
+settings-general      Enter 键行为      [514,182,340,28]     [666,170,188,24]    [667,184,187,24]     +1  +14  -1   0   ✅
+  ├ button 发送                         [668,172,44,20]     [669,186,45,20]      +1  +14  +1   0   ✅
+  └ button 换行(Ctrl+Enter 发送)        [714,172,138,20]     [716,186,136,20]     +2  +14  -2   0   ✅
+settings-appearance   外观              (62% 通栏三等分)     [690,134,164,24]    [687,147,167,24]     -3  +13  +3   0   ✅
+  ├ button 跟随系统                     [692,136,68,20]     [689,149,69,20]      -3  +13  +1   0   ✅
+  ├ button 浅色                         [762,136,44,20]     [760,149,45,20]      -2  +13  +1   0   ✅
+  └ button 深色                         [808,136,44,20]     [807,149,45,20]      -1  +13  +1   0   ✅
+settings-approval     审批模式          (62% 通栏两等分)     [646,134,208,24]    [648,147,206,24]     +2  +13  -2   0   ✅
+  (两段按钮 询问 / 自动 各 Δx ≤2, Δw ≤2, Δh 0 —— 见 parity-bounds 单界面输出)
+
+  横向(x / w)与高度(h): 4 组 / 10 个按钮全部在 ±4 内(最大 |Δx| 3, |Δw| 2, Δh 全 0)。右边缘: 语言 854 对 854; Enter 855 对 854; 外观 854 对 854; 审批 854 对 854 —— 右对齐、贴合内容已对齐 Windows。
+  纵向(Δy +13 ~ +14): 4 组一致, 与同页所有行(语言 / Enter 键行为 / 分组标题)的 Δy 相同 → 面板内容区整体下移, 不是分段组自身的差(见二·A)。
+  (settings-kernel / providers / about 三页没有分段组, 不在本表。)
+
+二、同图其他行(parity-bounds --容差 4 逐界面汇总; 6 页 parity-diff 全部 缺失 0 / 多余 / 顺序 0)
+----------------------------------------------------------------------------------------------------
+settings-general     DIFF 0/0/0/0   BOUNDS 超差 19: 分段组 6 行 Δy13-14(见一) · 页签 6 行 Δx10 Δy1 · 分组标题「通用」Δx-4 Δy6 · 行标签 Δy14-16
+settings-appearance  DIFF 0/0/0/0   BOUNDS 超差 12: 分段组 4 行 Δy13 · 页签 6 行 Δx10 Δy1 · 标题 Δx-4 Δy6 · 行标签 Δy14
+settings-approval    DIFF 名称 1(「已关闭」对「已开启」= 审批开关当前状态, 数据内容; Windows 导出时开着、深开鸿拍时关着)  BOUNDS 超差 14: 分段组 Δy13 · 页签 6 行 Δx10 Δy1 · 标题 · 行标签 Δy13-15 · 一个按钮 Δx2 Δy13 Δw-2
+settings-kernel      DIFF 名称 4(「演示(假数据)」对「真实 hmharness」= 运行时状态; 「选择入口…」对「显示」/「恢复自动发现」对「保存」/「重新配置」对「测试连接」= 演示态与真实内核的按钮组不同, Windows 导出在演示态 → FIX-27 范围, 已登记 known-diff 数据类)  BOUNDS 超差 10: 页签 6 行 · 标题 · 2 行 Δy14 / Δy130(演示态多一行入口输入)
+settings-providers   DIFF 名称 4+(Provider 名称 / 模型 / 密钥尾串 = 数据内容, known-diff)  BOUNDS 超差 7: 页签 6 行 · 标题
+settings-about       DIFF 名称 3(版本号 v44.7.0 对 v0.2.17 / 字体 Inter 对 JetBrains Mono = 数据 + FIX-28 已定, known-diff)  BOUNDS 超差 11: 页签 6 行 · 标题 · 3 行(字体块 Δy9-30)
+
+  A. 页签行整体 Δx10 Δy1(6 页 × 6 个页签, 尺寸 36×36 全同): Windows 页签 0 在 [288,43], 深开鸿 [298,44] —— 页签条起点在面板内偏右 10px(面板宽 600 两端同, 页签条居中算法或 padding 差)。属设置面板头部布局, 本棒不动 → 等监督者定(O3-17)。
+  B. 内容区整体 Δy13 ~ 16(6 页全部行, 含分段组): Windows 页签 y43 → 首行标签 y138 = 95px; 深开鸿 y44 → y152 = 108px, 多 13px(分组标题「通用」Δy6 + 行距再差 7-8)。同页所有行等量下移 → 面板头部 / 分组标题 padding 差, 本棒不动 → 等监督者定(O3-17)。
+  C. 分组标题 Δx-4(6 页): 「通用」x298 对 294, 标题左 padding 少 4(Windows .settings-section padding 0 4 + 行 padding 12 = 16; 深开鸿 groupTitle padding 4 + Column 12 = 16 但 Text 自身宽 26 对 35, x 口径差)→ 等监督者定(O3-17)。
+  D. settings-about 字体块 Δy9 / Δy30 Δh16: FIX-28 已换成 JetBrains Mono, 行高 / 行数与 Windows Inter 块不同 → 等监督者定(FIX-28 / O3-17)。
+
+三、向导 6 步
+----------------------------------------------------------------------------------------------------
+  向导(SetupWizard)没有分段按钮组(Windows SetupWizard.tsx 不引用 Segmented; 深开鸿向导页无 segmented() 调用点)。O3-17 把 wizard 6 步一并转给 FIX-26 是按「设置 + 向导」整体转出, 分段组这一因由对向导不成立。
+  本棒未重拍向导: 任务书第 4 条「向导 6 步如果仍然不过、原因不是分段组, 量出来写进报告, 标等监督者定, 不要硬改布局」; 向导在验证机上需要先清空 Provider 配置才进得去(hmhStore 的 onboarding 标记), 会动设备的真实配置, 本棒未做。上一棒 O3-17 的结论仍是最新: wizard-done 无超差 PASS, 其余 5 步的单选项卡片列表排法差异「等监督者定」。建议: 把 DEFERRED 里 wizard-* 一条改挂到 O3-17(不是 FIX-26), 不再随本棒关闭。
+
+四、重拍过的界面清单(浅色 · 中文 · 1160x696 · --solid 档; 全部重新导出 + 截图, 已覆盖旧文件)
+----------------------------------------------------------------------------------------------------
+  evidence/parity/ohos-settings-general-light.json      evidence/parity/settings-general-light-ohos.jpeg     parity-diff 0/0/0/0
+  evidence/parity/ohos-settings-appearance-light.json   evidence/parity/settings-appearance-light-ohos.jpeg  parity-diff 0/0/0/0
+  evidence/parity/ohos-settings-approval-light.json     evidence/parity/settings-approval-light-ohos.jpeg    parity-diff 名称 1(数据: 审批开关状态)
+  evidence/parity/ohos-settings-kernel-light.json       evidence/parity/settings-kernel-light-ohos.jpeg      parity-diff 名称 4(数据 / 演示态按钮组 → FIX-27)
+  evidence/parity/ohos-settings-providers-light.json    evidence/parity/settings-providers-light-ohos.jpeg   parity-diff 名称 4+(数据: Provider / 模型 / 密钥尾)
+  evidence/parity/ohos-settings-about-light.json        evidence/parity/settings-about-light-ohos.jpeg       parity-diff 名称 3(数据: 版本 / 字体 → FIX-28)
+  并排图 evidence/parity/settings-general-light-windows.png(Windows 只读复制件, 未动)
+  驱动: .hm-tmp/fix26-settings.mjs(迭代脚本, 不入库)—— 流程: 读 reduceTransparency 原值 → hmhSolid 1 → 冷启 hmhWin 1150x680 → 点 tip-settings → 按 p-settings-tabs 里的页签按钮切页 → parity-dump <页> light --shot。
+  注意: parity-dump 的 --solid 走 aa start 热启, 会把已打开的设置面板关掉(导出里没有 settings-* 区域), 所以设置页 = 先手动切档、再开面板、再不带 --solid 导出; 分段组所在面板是 bgGrouped 不透明层, 档位不影响它。
+
+五、等监督者定的差异
+----------------------------------------------------------------------------------------------------
+  A. 设置页签条起点 Δx10(6 页 × 6)                              → O3-17(面板头部)
+  B. 设置内容区整体下移 Δy13 ~ 16(6 页全部行)                    → O3-17(分组标题 / 行距)
+  C. 分组标题 Δx-4(Text 宽口径 26 对 35)                          → O3-17
+  D. settings-about 字体块 Δy9 / Δy30 Δh16                       → FIX-28 / O3-17
+  E. settings-approval 一个按钮 Δx2 Δy13 Δw-2(容差内)             → 无需动, 记录
+  F. 向导 6 步: 无分段组, 本棒未重拍; 建议把 wizard-* 的 DEFERRED 改挂 O3-17 → 监督者定
+  G. settings-kernel 名称差 = Windows 导出在演示态 / 深开鸿拍在真实内核 → FIX-27 范围(known-diff 数据类)
+
+六、parity-bounds.mjs 的 DEFERRED 清单
+----------------------------------------------------------------------------------------------------
+  本棒未改 scripts/parity-bounds.mjs: settings-* 一条若现在摘掉, 6 页会因二·A/B 的整体偏移重新变 FAIL(页签 Δx10、行 Δy13 > 4), 这两项本棒不许动。
+  建议监督者: 把 settings-* 一条的 why 改成「页签条 Δx10 + 内容区 Δy13-16(面板头部 / 行距, 归 O3-17)」, wizard-* 一条改挂 O3-17; 分段组的因由已消除。
+
+设备收尾: 真实内核(启动未带 hmhDemo)/ 浅色(hmhTheme light)/ 中文(hmhLocale zh); reduceTransparency 拍完已用 --restore 恢复为 false 并复读确认(见 RESUME)。

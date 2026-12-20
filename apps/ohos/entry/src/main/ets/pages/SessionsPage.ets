@@ -19,6 +19,12 @@ import { MotionSpinner } from '../components/MotionSpinner'
 
 @Component
 export struct SessionsPage {
+  @StorageProp('themeRev') themeRev: number = 0   // O2-e: 深色依赖
+  /** FIX-4: 主题取值出口(方法体内读 this.themeRev → ArkUI 运行时把该属性登记为依赖; themeRev 变 → 此处重算)。
+   *  根节点的 .opacity(themeRev) 挂钩不会传给子节点; getter 出口在本平台冷启动即崩(TypeError)——一律方法出口。 */
+  private tc(v: string): string {
+    return this.themeRev >= 0 ? v : v
+  }
   @State sessions: SessionInfo[] = []
   @State loading: boolean = false
   @State errMsg: string = ''
@@ -95,16 +101,16 @@ export struct SessionsPage {
   }
 
   build() {
-    if (!this.inChat) {
-      this.listBody()
+    if (this.themeRev >= 0 && !this.inChat) {   // O2-e: 读 themeRev 建立主题依赖
+      this.listBody(this.themeRev)
     } else {
-      this.chatBody()
+      this.chatBody(this.themeRev)
     }
   }
 
   // ---------- 会话列表 ----------
   @Builder
-  listBody() {
+  listBody(themeRev: number) {   // O2-e: 值参建立主题依赖(无参 @Builder 读 Th.c 不重绘)
     Column({ space: 10 }) {
       Row({ space: 8 }) {
         Text(this.L('dock.ws') === 'Workspace' ? 'Sessions' : '会话')
@@ -124,8 +130,8 @@ export struct SessionsPage {
           Text(this.filterLabel(f))
             .fontSize(12)
             .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-            .backgroundColor(this.filter === f ? Th.c.brand : Th.c.l2)
-            .fontColor(this.filter === f ? Th.c.l1 : Th.c.text)
+            .linearGradient(Th.solid(this.filter === f ? this.tc(Th.c.brand) : this.tc(Th.c.l2)))
+            .fontColor(this.filter === f ? this.tc(Th.c.l1) : this.tc(Th.c.text))
             .borderRadius(14)
             .onClick(() => {
               this.filter = f
@@ -138,7 +144,7 @@ export struct SessionsPage {
         MotionSpinner({ side: 24 })
       }
       if (this.errMsg !== '') {
-        Text(this.errMsg).fontSize(12).fontColor(Th.c.danger)
+        Text(this.errMsg).fontSize(12).fontColor(this.tc(Th.c.danger))
       }
 
       Scroll(this.scroller) {
@@ -149,11 +155,11 @@ export struct SessionsPage {
               Row({ space: 6 }) {
                 Text(g.collapsed ? '▸' : '▾')
                   .fontSize(14)
-                  .fontColor(Th.c.text2)
-                Text(wsGroupLabel(g.workspace, g.rows.length))
+                  .fontColor(this.tc(Th.c.text2))
+                Text(wsGroupLabel(t('sidebar.noWs', 'zh'), t('sidebar.sessionCountUnit', 'zh'), g.workspace, g.rows.length))
                   .fontSize(13)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor(Th.c.text2)
+                  .fontColor(this.tc(Th.c.text2))
                   .layoutWeight(1)
               }
               .width('100%')
@@ -194,7 +200,7 @@ export struct SessionsPage {
       Row({ space: 8 }) {
         Text(s.pinned ? '★' : '☆')
           .fontSize(16)
-          .fontColor(s.pinned ? Th.c.warn : Th.c.dim)
+          .fontColor(s.pinned ? this.tc(Th.c.warn) : this.tc(Th.c.dim))
           .onClick(() => this.togglePin(s.id))
         Column({ space: 2 }) {
           Text(s.title)
@@ -205,19 +211,19 @@ export struct SessionsPage {
           Row({ space: 6 }) {
             Text(`${s.turns} 轮 · ${s.toolUses} 工具`)
               .fontSize(10)
-              .fontColor(Th.c.text3)
+              .fontColor(this.tc(Th.c.text3))
             if (s.running) {
               Text(this.L('status.running'))
                 .fontSize(10)
-                .fontColor(Th.c.brand)
+                .fontColor(this.tc(Th.c.brand))
             } else if (s.outcome === 'error') {
               Text(this.L('status.failed'))
                 .fontSize(10)
-                .fontColor(Th.c.danger)
+                .fontColor(this.tc(Th.c.danger))
             } else if (s.outcome === 'ok') {
               Text('✓')
                 .fontSize(10)
-                .fontColor(Th.c.success)
+                .fontColor(this.tc(Th.c.success))
             }
           }
           .width('100%')
@@ -229,21 +235,21 @@ export struct SessionsPage {
       Row({ space: 10 }) {
         Text(s.updatedAt !== '' ? s.updatedAt.slice(0, 16).replace('T', ' ') : '')
           .fontSize(10)
-          .fontColor(Th.c.text3)
+          .fontColor(this.tc(Th.c.text3))
           .layoutWeight(1)
         Text(this.L('side.archive'))
           .fontSize(10)
-          .fontColor(Th.c.brand)
+          .fontColor(this.tc(Th.c.brand))
           .onClick(() => this.doOp(s.id, 'archive'))
         Text(this.L('side.delete'))
           .fontSize(10)
-          .fontColor(Th.c.danger)
+          .fontColor(this.tc(Th.c.danger))
           .onClick(() => this.doOp(s.id, 'delete'))
       }
       .width('100%')
     }
     .padding(10)
-    .backgroundColor(Th.c.l1)
+    .backgroundColor(this.tc(Th.c.l1))
     .borderRadius(10)
     .width('100%')
     .onClick(() => this.openSession(s.id))
@@ -251,7 +257,7 @@ export struct SessionsPage {
 
   // ---------- 聊天 ----------
   @Builder
-  chatBody() {
+  chatBody(themeRev: number) {   // O2-e: 值参建立主题依赖(无参 @Builder 读 Th.c 不重绘)
     Column({ space: 8 }) {
       Row({ space: 8 }) {
         Button('←')
@@ -266,10 +272,10 @@ export struct SessionsPage {
             .maxLines(1)
           Row({ space: 6 }) {
             Circle({ width: 7, height: 7 })
-              .fill(this.sseConnected ? Th.c.success : Th.c.danger)
+              .fill(this.sseConnected ? this.tc(Th.c.success) : this.tc(Th.c.danger))
             Text(this.sseConnected ? (this.chat.running ? this.L('status.running') : this.L('status.connected')) : '...')
               .fontSize(10)
-              .fontColor(Th.c.text3)
+              .fontColor(this.tc(Th.c.text3))
           }
         }
         .alignItems(HorizontalAlign.Start)
@@ -278,7 +284,7 @@ export struct SessionsPage {
           Button(this.L('stream.taskFailed') === 'Task failed' ? 'Interrupt' : '打断')
             .fontSize(12)
             .height(32)
-            .backgroundColor(Th.c.danger)
+            .linearGradient(Th.solid(this.tc(Th.c.danger)))
             .onClick(() => this.doInterrupt())
         }
       }
@@ -291,12 +297,12 @@ export struct SessionsPage {
               Column({ space: 3 }) {
                 Text(m.role === 'user' ? '我' : 'AI')
                   .fontSize(10)
-                  .fontColor(m.role === 'user' ? Th.c.brand : Th.c.success)
+                  .fontColor(m.role === 'user' ? this.tc(Th.c.brand) : this.tc(Th.c.success))
                   .alignSelf(m.role === 'user' ? ItemAlign.End : ItemAlign.Start)
                 Text(m.text)
                   .fontSize(13)
                   .padding(8)
-                  .backgroundColor(m.role === 'user' ? Th.c.brandBg : Th.c.successBg)
+                  .linearGradient(Th.solid(m.role === 'user' ? this.tc(Th.c.brandBg) : this.tc(Th.c.successBg)))
                   .borderRadius(8)
                   .alignSelf(m.role === 'user' ? ItemAlign.End : ItemAlign.Start)
                   .constraintSize({ maxWidth: '85%' })
@@ -312,9 +318,9 @@ export struct SessionsPage {
                 } else if (it instanceof DeliverableItem) {
                   this.deliverableCard(it)
                 } else if (it instanceof TurnSumItem) {
-                  Text(turnSumText((it as TurnSumItem).turns, (it as TurnSumItem).toolUses, (it as TurnSumItem).tokens))
+                  Text(turnSumText(t('stream.turnSum', 'zh'), t('stream.turnSumTok', 'zh'), (it as TurnSumItem).turns, (it as TurnSumItem).toolUses, (it as TurnSumItem).tokens))
                     .fontSize(11)
-                    .fontColor(Th.c.text3)
+                    .fontColor(this.tc(Th.c.text3))
                     .padding({ top: 4, bottom: 4 })
                 }
               }
@@ -325,7 +331,7 @@ export struct SessionsPage {
               Text(this.chat.streamBuf)
                 .fontSize(13)
                 .padding(8)
-                .backgroundColor(Th.c.successBg)
+                .linearGradient(Th.solid(this.tc(Th.c.successBg)))
                 .borderRadius(8)
                 .alignSelf(ItemAlign.Start)
                 .constraintSize({ maxWidth: '85%' })
@@ -333,7 +339,7 @@ export struct SessionsPage {
             if (this.chat.lastError !== '') {
               Text(`⚠ ${this.chat.lastError}`)
                 .fontSize(12)
-                .fontColor(Th.c.danger)
+                .fontColor(this.tc(Th.c.danger))
                 .width('100%')
             }
           }
@@ -358,11 +364,11 @@ export struct SessionsPage {
             Row({ space: 4 }) {
               Text('@' + relChipText(rel))
                 .fontSize(11)
-                .fontColor(Th.c.brand)
+                .fontColor(this.tc(Th.c.brand))
                 .maxLines(1)
               Text('×')
                 .fontSize(11)
-                .fontColor(Th.c.text3)
+                .fontColor(this.tc(Th.c.text3))
                 .onClick(() => {
                   const kept: string[] = []
                   for (let i = 0; i < this.attachments.length; i++) {
@@ -374,7 +380,7 @@ export struct SessionsPage {
                 })
             }
             .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-            .backgroundColor(Th.c.brandBg)
+            .linearGradient(Th.solid(this.tc(Th.c.brandBg)))
             .borderRadius(10)
             .margin({ right: 6, bottom: 6 })
           }, (rel: string) => rel)
@@ -404,7 +410,7 @@ export struct SessionsPage {
               .fontSize(12)
               .height(36)
               .width(36)
-              .backgroundColor(Th.c.text3)
+              .backgroundColor(this.tc(Th.c.text3))
               .onClick(() => {
                 this.atOpen = false
                 this.atHits = []
@@ -413,7 +419,7 @@ export struct SessionsPage {
           }
           .width('100%')
           if (this.atErr !== '') {
-            Text(this.atErr).fontSize(11).fontColor(Th.c.danger).width('100%')
+            Text(this.atErr).fontSize(11).fontColor(this.tc(Th.c.danger)).width('100%')
           }
           if (this.atSearching) {
             MotionSpinner({ side: 20 })
@@ -425,7 +431,7 @@ export struct SessionsPage {
                   Text(rel)
                     .fontSize(12)
                     .padding({ left: 8, right: 8, top: 6, bottom: 6 })
-                    .backgroundColor(this.attachments.indexOf(rel) >= 0 ? Th.c.brandBg : Th.c.l2)
+                    .linearGradient(Th.solid(this.attachments.indexOf(rel) >= 0 ? this.tc(Th.c.brandBg) : this.tc(Th.c.l2)))
                     .borderRadius(8)
                     .width('100%')
                     .maxLines(1)
@@ -442,9 +448,9 @@ export struct SessionsPage {
           }
         }
         .padding(10)
-        .backgroundColor(Th.c.l1)
+        .backgroundColor(this.tc(Th.c.l1))
         .borderRadius(10)
-        .border({ width: 1, color: Th.c.dim })
+        .border({ width: 1, color: this.tc(Th.c.dim) })
         .width('100%')
       }
 
@@ -453,7 +459,7 @@ export struct SessionsPage {
           .fontSize(14)
           .height(38)
           .width(38)
-          .backgroundColor(Th.c.text2)
+          .backgroundColor(this.tc(Th.c.text2))
           .onClick(() => {
             this.atOpen = !this.atOpen
           })
@@ -461,7 +467,7 @@ export struct SessionsPage {
           .fontSize(13)
           .height(38)
           .width(44)
-          .backgroundColor(Th.c.planning)
+          .linearGradient(Th.solid(this.tc(Th.c.planning)))
           .onClick(() => this.pickImages())
         TextInput({ text: this.input, placeholder: this.L('comp.phEnter') })
           .onChange((v: string) => {
@@ -487,7 +493,7 @@ export struct SessionsPage {
       Row({ space: 6 }) {
         Text(it.status === 'running' ? '⟳' : (it.status === 'error' ? '✗' : '✓'))
           .fontSize(12)
-          .fontColor(it.status === 'running' ? Th.c.brand : (it.status === 'error' ? Th.c.danger : Th.c.success))
+          .fontColor(it.status === 'running' ? this.tc(Th.c.brand) : (it.status === 'error' ? this.tc(Th.c.danger) : this.tc(Th.c.success)))
         Text(it.name)
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
@@ -496,7 +502,7 @@ export struct SessionsPage {
         if (it.status === 'running') {
           Text(this.L('stream.toolRunning'))
             .fontSize(10)
-            .fontColor(Th.c.brand)
+            .fontColor(this.tc(Th.c.brand))
         }
       }
       .width('100%')
@@ -507,21 +513,21 @@ export struct SessionsPage {
         if (it.argsPreview !== '') {
           Text(it.argsPreview)
             .fontSize(10)
-            .fontColor(Th.c.text2)
+            .fontColor(this.tc(Th.c.text2))
             .width('100%')
             .maxLines(3)
         }
         if (it.resultPreview !== '') {
           Text(it.resultPreview)
             .fontSize(10)
-            .fontColor(Th.c.text)
+            .fontColor(this.tc(Th.c.text))
             .width('100%')
             .maxLines(6)
         }
       }
     }
     .padding(8)
-    .backgroundColor(Th.c.l2)
+    .backgroundColor(this.tc(Th.c.l2))
     .borderRadius(8)
     .width('100%')
     .alignSelf(ItemAlign.Start)
@@ -535,16 +541,16 @@ export struct SessionsPage {
         .fontSize(12)
       Text(d.relPath)
         .fontSize(11)
-        .fontColor(Th.c.success)
+        .fontColor(this.tc(Th.c.success))
         .layoutWeight(1)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       Text(d.tool)
         .fontSize(9)
-        .fontColor(Th.c.text3)
+        .fontColor(this.tc(Th.c.text3))
     }
     .padding(8)
-    .backgroundColor(Th.c.successBg)
+    .linearGradient(Th.solid(this.tc(Th.c.successBg)))
     .borderRadius(8)
     .width('100%')
     .alignSelf(ItemAlign.Start)

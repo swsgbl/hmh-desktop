@@ -1,0 +1,25 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "toast",
+      "items": [
+        {
+          "role": "text",
+          "name": "Switched to model fake-m",
+          "bounds": [
+            516,
+            68,
+            159,
+            16
+          ]
+        }
+      ]
+    }
+  ]
+}

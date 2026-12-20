@@ -1,0 +1,35 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-model",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "fake-m demo",
+          "bounds": [
+            647,
+            51,
+            250,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "fake-m-vision demo-vision",
+          "bounds": [
+            647,
+            73,
+            250,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

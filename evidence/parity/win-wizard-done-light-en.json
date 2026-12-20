@@ -1,0 +1,55 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "Ready",
+          "bounds": [
+            302,
+            304,
+            556,
+            32
+          ]
+        },
+        {
+          "role": "text",
+          "name": "The same config and session history are shared with CLI / TUI / the web app.",
+          "bounds": [
+            346,
+            350,
+            467,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Uses the global config ~/.hmharness by default: config, providers and session history are shared with CLI / TUI / the web app on port 7788.",
+          "bounds": [
+            314,
+            389,
+            499,
+            34
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Start using",
+          "bounds": [
+            765,
+            462,
+            93,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

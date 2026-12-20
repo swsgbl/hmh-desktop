@@ -1,0 +1,120 @@
+/* UI 组件库样式(蓝本 §5.1–§5.6、§5.13):菜单 / 弹出按钮 / 浮层 / Tooltip / Toast /
+   分段控件滑块 / 图标页签条。这些层经 portal 挂在 <body> 下,一律 position: fixed。
+   层级:菜单遮罩 80 < 菜单 / 浮层 81 < 引导 90 < 向导 95 < 命令面板 / 设置 100 < Toast 120 < Tooltip 130。 */
+
+/* ---- 外部点击遮罩(吞掉菜单外的第一次点击,与 macOS 菜单一致) ---- */
+.overlay-backdrop { position: fixed; inset: 0; z-index: 80; }
+
+/* ---- §5.6 菜单 / 右键菜单:最小宽 200、内边距 5、项高 22、圆角 5;玻璃底 + shadow-md;
+   120ms 淡入 + scale(.98→1);hover / 键盘选中项 = accent 底 + 白字 ---- */
+.menu {
+  position: fixed; z-index: 81; min-width: 200px; padding: 5px; overflow-y: auto;
+  border-radius: var(--hmh-radius-8); background: var(--hmh-glass-float);
+  box-shadow: var(--hmh-glass-highlight), var(--hmh-shadow-md);
+  backdrop-filter: var(--hmh-glass-blur);
+  transform-origin: top; animation: hmh-menu-in var(--hmh-dur-fast) var(--hmh-ease-out);
+  outline: none;
+}
+.menu-item {
+  display: flex; align-items: center; gap: 7px; width: 100%; height: var(--hmh-control-h-sm); padding: 0 8px;
+  border-radius: 5px; text-align: left; font: var(--hmh-text-body); color: var(--hmh-label); white-space: nowrap;
+}
+.menu-item.is-active { background: var(--hmh-accent); color: var(--hmh-label-on-accent); }
+.menu-item.is-disabled { color: var(--hmh-label-tertiary); }
+.menu-item.danger { color: var(--hmh-red-text); }
+.menu-item:focus-visible { outline: none; box-shadow: none; }
+.menu-check { display: inline-flex; justify-content: center; align-items: center; width: 12px; flex-shrink: 0; color: var(--hmh-accent); }
+.menu-icon { display: inline-flex; justify-content: center; width: 16px; flex-shrink: 0; color: var(--hmh-label-secondary); }
+.menu-item.is-active .menu-check, .menu-item.is-active .menu-icon, .menu-item.is-active .menu-sub-caret { color: inherit; }
+.menu-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu-tail {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-left: var(--hmh-space-lg);
+  max-width: 58%; overflow: hidden; font: var(--hmh-text-callout); color: var(--hmh-label-secondary); flex-shrink: 0;
+}
+.menu-tail > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item.is-active .menu-tail { color: color-mix(in srgb, var(--hmh-label-on-accent) 82%, transparent); }
+.menu-sub-caret { margin-left: -3px; color: var(--hmh-label-secondary); flex-shrink: 0; }
+.menu-sep { height: 1px; margin: 5px 0; background: var(--hmh-separator); }
+.menu-label { padding: 4px 8px 3px; font: var(--hmh-text-subheadline); font-weight: var(--hmh-weight-semibold); color: var(--hmh-label-secondary); }
+@keyframes hmh-menu-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+
+/* ---- §5.3 弹出按钮:外观同 bordered 按钮(基类 .pop-up 在 app.css),只留图标的紧凑型 ---- */
+.pop-up.icon-only { width: 32px; padding: 0; justify-content: center; }
+.pop-up-text { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- §5.6 浮层:圆角 12、玻璃、shadow-lg,150–200ms 淡入 + 缩放;点外部 / Esc 关闭 ---- */
+.popover {
+  position: fixed; z-index: 81; min-width: 240px; max-width: min(380px, 90vw); padding: 12px; overflow-y: auto;
+  border-radius: var(--hmh-radius-12); background: var(--hmh-glass-float);
+  box-shadow: var(--hmh-glass-highlight), var(--hmh-shadow-lg);
+  backdrop-filter: var(--hmh-glass-blur);
+  animation: hmh-pop-in var(--hmh-dur-base) var(--hmh-ease-out); outline: none;
+  display: flex; flex-direction: column; gap: 10px;
+}
+@keyframes hmh-pop-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+
+/* 无材质(Win10 / 减少透明度):玻璃层不做模糊,直接用不透明回退色 */
+html:not([data-material='acrylic']) .menu, html:not([data-material='acrylic']) .popover,
+html:not([data-material='acrylic']) .tooltip, html:not([data-material='acrylic']) .toast {
+  backdrop-filter: none;
+}
+
+/* ---- §5.6 Tooltip(macOS help tag):圆角 6 小胶囊、11px、玻璃底;延迟 600ms 由组件控制 ---- */
+.tooltip {
+  position: fixed; z-index: 130; max-width: 260px; padding: 4px 8px; border-radius: var(--hmh-radius-6);
+  background: var(--hmh-glass-float); box-shadow: var(--hmh-glass-highlight), var(--hmh-shadow-md);
+  backdrop-filter: var(--hmh-glass-blur);
+  font: var(--hmh-text-subheadline); line-height: 1.35; color: var(--hmh-label);
+  pointer-events: none; white-space: normal; animation: hmh-fade-in var(--hmh-dur-fast) var(--hmh-ease);
+}
+@keyframes hmh-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- §5.13 Toast:工具栏下方滑入的玻璃胶囊(图标 + 文字 13 + 可选动作),4s 自动消失 ---- */
+.toast-stack {
+  position: fixed; top: calc(var(--hmh-toolbar-h) + 8px); left: 0; right: 0; z-index: 120;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+}
+.toast {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 32px;
+  max-width: min(560px, 80vw); padding: 0 6px 0 14px; border-radius: var(--hmh-radius-full);
+  background: var(--hmh-glass-float); box-shadow: var(--hmh-glass-highlight), var(--hmh-shadow-md);
+  backdrop-filter: var(--hmh-glass-blur);
+  font: var(--hmh-text-body); color: var(--hmh-label);
+  animation: hmh-toast-in var(--hmh-dur-base) var(--hmh-ease-out);
+}
+.toast .hmh-icon { color: var(--hmh-label-secondary); flex-shrink: 0; }
+.toast.success .hmh-icon { color: var(--hmh-green-text); }
+.toast.warning .hmh-icon { color: var(--hmh-orange-text); }
+.toast.error .hmh-icon { color: var(--hmh-red-text); }
+.toast-text { min-width: 0; }
+.toast-action { min-height: 22px; padding: 0 10px; border-radius: var(--hmh-radius-full); font-weight: var(--hmh-weight-medium); color: var(--hmh-accent-text); white-space: nowrap; }
+.toast-action:hover { background: var(--hmh-accent-fill); }
+.toast.leaving { animation: hmh-toast-out var(--hmh-dur-fast) var(--hmh-ease-in-out) forwards; }
+@keyframes hmh-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes hmh-toast-out { to { opacity: 0; transform: translateY(-6px); } }
+
+/* ---- §5.2 分段控件滑块:选中段 = 不透明 + 投影 + 圆角 6,transform 过渡 200ms ease-out ---- */
+.seg { position: relative; }
+.seg-thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: var(--hmh-radius-6);
+  background: var(--hmh-segment-on); box-shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 0 0 0.5px rgb(0 0 0 / 4%);
+  pointer-events: none; transition: transform var(--hmh-dur-base) var(--hmh-ease-out), width var(--hmh-dur-base) var(--hmh-ease-out);
+}
+.seg button { position: relative; z-index: 1; }
+.seg button.on { background: transparent; box-shadow: none; }
+
+/* ---- §5.10 / §5.13 图标页签条:命中区 36×36,视觉胶囊 28×24;选中 = accent-fill 胶囊 ---- */
+.icon-tab {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
+  padding: 0; flex-shrink: 0; border-radius: var(--hmh-radius-8); color: var(--hmh-label-secondary);
+}
+.icon-tab::before {
+  content: ''; position: absolute; left: 4px; top: 6px; width: 28px; height: 24px; border-radius: var(--hmh-radius-6);
+  transition: background-color var(--hmh-dur-fast) var(--hmh-ease);
+}
+.icon-tab .hmh-icon { position: relative; }
+.icon-tab:hover { color: var(--hmh-label); }
+.icon-tab:hover::before { background: var(--hmh-fill-tertiary); }
+.icon-tab.active { color: var(--hmh-label); }
+.icon-tab.active::before { background: var(--hmh-accent-fill); }
+.icon-tab:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--hmh-accent-fill); }

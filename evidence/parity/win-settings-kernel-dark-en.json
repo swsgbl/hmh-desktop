@@ -1,0 +1,150 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "General",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Appearance",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Kernel",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Approval",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Model Providers",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "About",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-kernel",
+      "items": [
+        {
+          "role": "text",
+          "name": "Runtime (hmharness connection)",
+          "bounds": [
+            298,
+            102,
+            207,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Mode",
+          "bounds": [
+            306,
+            138,
+            35,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Demo (fake data)",
+          "bounds": [
+            749,
+            138,
+            105,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Browse…",
+          "bounds": [
+            306,
+            172,
+            71,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Reset to auto-detect",
+          "bounds": [
+            385,
+            172,
+            134,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Re-run setup wizard",
+          "bounds": [
+            527,
+            172,
+            133,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Shares the same HMH_HOME as CLI / TUI / the web app on port 7788 (config, providers, session history).",
+          "bounds": [
+            298,
+            221,
+            542,
+            34
+          ]
+        }
+      ]
+    }
+  ]
+}

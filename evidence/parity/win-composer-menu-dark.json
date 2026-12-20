@@ -1,0 +1,45 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-composer",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "引用工作区文件",
+          "bounds": [
+            293,
+            546,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "上传文件",
+          "bounds": [
+            293,
+            568,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "选择文件夹",
+          "bounds": [
+            293,
+            590,
+            190,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

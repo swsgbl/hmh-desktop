@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { bridge, type ForgeHost, type ForgeHostStatusDto, type ForgeIssueDto, type ForgePrDto, type ForgeReleaseDto, type ForgeRepoDto, type ForgeStatusDto } from './bridge.ts';
 import type { Strings } from './i18n.ts';
+import { Icon } from './icons.tsx';
+import { Tip } from './ui/Tooltip.tsx';
 
 type FState = 'open' | 'closed' | 'all';
 type NewForm = 'pr' | 'issue' | 'release' | null;
@@ -25,7 +27,7 @@ function forgeData<T>(r: { ok: true; data: T } | { ok: false; code: string; erro
 
 /** CLI 状态点/PR CI 点的统一三态(颜色 + 文字双通道)。 */
 function Dot({ cls, label }: { cls: string; label: string }): React.ReactElement {
-  return <span className={`forge-dot ${cls}`} aria-hidden="true" title={label} />;
+  return <Tip label={label}><span className={`forge-dot ${cls}`} aria-hidden="true" /></Tip>;
 }
 
 /** 平台登录卡:登录态/用户名/登录按钮/未装指引。 */
@@ -73,10 +75,12 @@ function RepoRow({ L, repo, busy, onPick, onClone, onBrowse, onAsk }: {
 }): React.ReactElement {
   return (
     <div className="forge-row repo" data-testid="forge-repo-row">
-      <button className="forge-main" onClick={() => onPick(repo)} title={repo.description}>
-        <span className="forge-name">{repo.fullName}</span>
-        <span className="forge-meta">{repo.isPrivate ? <span className="forge-badge">{L.repoPrivate}</span> : null}{repo.updatedAt.slice(0, 10)}</span>
-      </button>
+      <Tip label={repo.description} disabled={repo.description === ''}>
+        <button type="button" className="forge-main" onClick={() => onPick(repo)}>
+          <span className="forge-name">{repo.fullName}</span>
+          <span className="forge-meta">{repo.isPrivate ? <span className="forge-badge">{L.repoPrivate}</span> : null}{repo.updatedAt.slice(0, 10)}</span>
+        </button>
+      </Tip>
       <div className="forge-actions">
         <button className="btn ghost sm" disabled={busy} onClick={() => void onClone(repo)}>{L.cloneWs}</button>
         <button className="btn ghost sm" onClick={() => void onBrowse(repo)}>{L.browse}</button>
@@ -92,7 +96,7 @@ function PrRow({ L, pr, onMerge, onBrowse }: { L: Strings['forge']; pr: ForgePrD
   return (
     <div className="forge-row" data-testid="forge-pr-row">
       <span className="forge-num">#{pr.number}</span>
-      <span className="forge-title" title={pr.title}>{pr.isDraft ? `${L.prDraft} · ` : ''}{pr.title}</span>
+      <Tip label={pr.title}><span className="forge-title">{pr.isDraft ? `${L.prDraft} · ` : ''}{pr.title}</span></Tip>
       <Dot cls={ci} label={L.ciStatus(pr.state)} />
       <div className="forge-actions">
         <button className="btn ghost sm" onClick={() => void onBrowse(pr)}>{L.browse}</button>
@@ -107,7 +111,7 @@ function IssueRow({ L, it, onBrowse }: { L: Strings['forge']; it: ForgeIssueDto;
   return (
     <div className="forge-row" data-testid="forge-issue-row">
       <span className="forge-num">#{it.number}</span>
-      <span className="forge-title" title={it.title}>{it.title}</span>
+      <Tip label={it.title}><span className="forge-title">{it.title}</span></Tip>
       <span className={`forge-badge st-${it.state}`}>{it.state === 'open' ? L.stateOpen : L.stateClosed}</span>
       <div className="forge-actions">
         <button className="btn ghost sm" onClick={() => void onBrowse(it)}>{L.browse}</button>
@@ -135,7 +139,7 @@ function NewFormLayer({ L, kind, host, repo, busy, onSubmit, onClose, onPickFile
     <div className="forge-form" role="dialog" aria-label={head2} data-testid="forge-form">
       <div className="forge-form-head">
         <span>{head2} · {HOST_LABEL[host]}/{repo}</span>
-        <button className="btn ghost sm" aria-label={L.cancel} onClick={onClose}>✕</button>
+        <button type="button" className="btn ghost sm" aria-label={L.cancel} onClick={onClose}><Icon name="x" /></button>
       </div>
       {kind === 'release' ? (
         <>
@@ -145,7 +149,9 @@ function NewFormLayer({ L, kind, host, repo, busy, onSubmit, onClose, onPickFile
           <label className="forge-check"><input type="checkbox" checked={pre} onChange={(e) => setPre(e.target.checked)} />{L.prerelease}</label>
           <div className="forge-file-row">
             <button className="btn ghost sm" onClick={onPickFile}>{L.pickFile}</button>
-            <span className="forge-meta" title={file}>{file === '' ? L.fFile : file.split(/[\\/]/).pop() ?? ''}</span>
+            <Tip label={file === '' ? L.fFile : file}>
+              <span className="forge-meta">{file === '' ? L.fFile : file.split(/[\\/]/).pop() ?? ''}</span>
+            </Tip>
           </div>
         </>
       ) : (
@@ -355,7 +361,7 @@ export function ForgePanel({ L, onAskAgent, onCloned }: {
 
       {sel !== null && (
         <>
-          <button className="btn ghost sm forge-back" onClick={() => { setSel(null); setPrs([]); setIssues([]); setRels([]); void loadRepos(host, page); }}>{F.backToList}</button>
+          <button className="btn ghost sm forge-back" onClick={() => { setSel(null); setPrs([]); setIssues([]); setRels([]); void loadRepos(host, page); }}><Icon name="chevron-left" size={12} />{F.backToList}</button>
           <div className="forge-head">{HOST_LABEL[host]}/{sel.repo}</div>
           <div className="forge-host-chips" role="tablist">
             <button role="tab" aria-selected={sub === 'prs'} className={`forge-chip${sub === 'prs' ? ' active' : ''}`} onClick={() => setSub('prs')}>{F.tabPrs}</button>
@@ -383,7 +389,7 @@ export function ForgePanel({ L, onAskAgent, onCloned }: {
           {rels.map((r) => (
             <div key={r.tag} className="forge-row" data-testid="forge-release-row">
               <span className="forge-tag">{r.tag}</span>
-              <span className="forge-title" title={r.name}>{r.name}</span>
+              <Tip label={r.name}><span className="forge-title">{r.name}</span></Tip>
               {r.isDraft && <span className="forge-badge">{F.tagDraft}</span>}
               {r.isPrerelease && <span className="forge-badge">{F.tagPre}</span>}
               <span className="forge-meta">{r.createdAt.slice(0, 10)}</span>
@@ -459,8 +465,8 @@ export function RepoSlashPanel({ L, wsPath, onOpenPanel }: {
       {rows.map((r) => (
         <div key={`${r.kind}-${r.number}`} className={`forge-row slash ${r.kind}`} data-testid="repo-slash-row">
           <span className="forge-num">{r.kind === 'pr' ? '!' : '#'}{r.number}</span>
-          <span className="forge-title" title={r.title}>{r.title}</span>
-          <button className="btn ghost sm" onClick={() => { if (b !== undefined) void b.forgeOpen(r.url); }}>{F.browse}</button>
+          <Tip label={r.title}><span className="forge-title">{r.title}</span></Tip>
+          <button type="button" className="btn ghost sm" onClick={() => { if (b !== undefined) void b.forgeOpen(r.url); }}>{F.browse}</button>
         </div>
       ))}
     </div>

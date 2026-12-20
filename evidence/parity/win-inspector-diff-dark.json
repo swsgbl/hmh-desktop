@@ -1,0 +1,180 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "总览",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "文件",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "变更",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "证据",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "日志",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "远程",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "仓库",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-diff",
+      "items": [
+        {
+          "role": "text",
+          "name": "Git 变更",
+          "bounds": [
+            817,
+            104,
+            47,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "C:\\demo(git 变更 2 项,只读)",
+          "bounds": [
+            817,
+            130,
+            150,
+            15
+          ]
+        },
+        {
+          "role": "img",
+          "name": "修改 (M)",
+          "bounds": [
+            825,
+            147,
+            18,
+            18
+          ]
+        },
+        {
+          "role": "text",
+          "name": "修改",
+          "bounds": [
+            851,
+            149,
+            24,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "src/app.ts",
+          "bounds": [
+            883,
+            149,
+            70,
+            14
+          ]
+        },
+        {
+          "role": "img",
+          "name": "新增 (A)",
+          "bounds": [
+            825,
+            169,
+            18,
+            18
+          ]
+        },
+        {
+          "role": "text",
+          "name": "新增",
+          "bounds": [
+            851,
+            171,
+            24,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "docs/notes.md",
+          "bounds": [
+            883,
+            171,
+            90,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "src/app.ts | 12 +++++++--- docs/notes.md | 4 ++++ 2 files changed, 16 insertions(+), 3 deletions(-)",
+          "bounds": [
+            825,
+            200,
+            264,
+            68
+          ]
+        }
+      ]
+    }
+  ]
+}

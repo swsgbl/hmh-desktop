@@ -1,0 +1,150 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "通用",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "外观",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "内核",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "审批",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "模型服务",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "关于",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-kernel",
+      "items": [
+        {
+          "role": "text",
+          "name": "运行时(hmharness 连接)",
+          "bounds": [
+            298,
+            102,
+            147,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "模式",
+          "bounds": [
+            306,
+            138,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "演示(假数据)",
+          "bounds": [
+            780,
+            138,
+            74,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "选择入口…",
+          "bounds": [
+            306,
+            172,
+            76,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "恢复自动发现",
+          "bounds": [
+            390,
+            172,
+            90,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "重新配置(安装向导)",
+          "bounds": [
+            488,
+            172,
+            123,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "与 CLI / TUI / 网页版 7788 共享同一 HMH_HOME(配置、Provider、会话历史)。",
+          "bounds": [
+            298,
+            221,
+            429,
+            15
+          ]
+        }
+      ]
+    }
+  ]
+}

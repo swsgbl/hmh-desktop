@@ -1,0 +1,88 @@
+FIX-42 收尾复核报告(2026-12-07;分支 ui/apple-design-ohos;Windows 基准 = ui/apple-design 分支 bd0dff5 时对照 json)
+======================================================================
+
+命令:
+  node scripts/parity-diff.mjs evidence/parity/<界面>-light-windows.json evidence/parity/ohos-<界面>-light.json --known evidence/parity/known-diff.txt
+  node .hm-tmp/zk-insp-bounds.mjs evidence/parity/inspector-<页签>-light-windows.json evidence/parity/ohos-inspector-<页签>-light.json inspector-<页签> 4
+主界面基准文件名: main-light-windows.json ↔ ohos-main-light.json
+
+一、29 个界面 parity-diff(缺失 / 多余 / 顺序 / 名称 / 已登记)
+--------------------------------------------------------------------
+界面                     | 缺失 / 多余 / 顺序 / 名称 / 已登记
+composer-menu            | 0 / 0 / 0 / 0 / 0
+inspector-diff           | 0 / 0 / 0 / 0 / 0
+inspector-evidence       | 0 / 0 / 0 / 0 / 0
+inspector-files          | 0 / 0 / 0 / 0 / 0
+inspector-logs           | 0 / 0 / 0 / 0 / 0
+inspector-overview       | 0 / 0 / 0 / 0 / 2
+inspector-remote         | 0 / 0 / 0 / 0 / 11
+inspector-repos          | 0 / 0 / 0 / 0 / 21
+main                     | 0 / 0 / 0 / 0 / 10
+model-menu               | 0 / 0 / 0 / 0 / 0
+more-menu                | 0 / 0 / 0 / 0 / 0
+palette                  | 0 / 0 / 0 / 0 / 0
+session-menu             | 0 / 0 / 0 / 0 / 0
+settings-about           | 0 / 0 / 0 / 0 / 4
+settings-appearance      | 0 / 0 / 0 / 0 / 1
+settings-approval        | 0 / 0 / 0 / 0 / 1
+settings-general         | 0 / 0 / 0 / 0 / 1
+settings-kernel          | 0 / 0 / 0 / 0 / 1
+settings-providers       | 0 / 0 / 0 / 0 / 1
+shortcuts                | 0 / 0 / 0 / 0 / 0
+title-menu               | 0 / 0 / 0 / 0 / 0
+toast                    | 0 / 0 / 0 / 0 / 0
+wizard-config            | 0 / 0 / 0 / 0 / 6
+wizard-detect            | 0 / 0 / 0 / 0 / 9
+wizard-done              | 0 / 0 / 0 / 0 / 1
+wizard-install           | 0 / 0 / 0 / 0 / 8
+wizard-select            | 0 / 0 / 0 / 0 / 3
+wizard-welcome           | 0 / 0 / 0 / 0 / 0
+workspace-menu           | 0 / 0 / 0 / 0 / 0
+--------------------------------------------------------------------
+未登记合计(缺失 + 多余 + 顺序 + 名称): 0 / 29 界面全部为 0
+已登记合计: 69(全部在 evidence/parity/known-diff.txt 里逐条有登记说明)
+
+二、检查器各页签 zk-insp-bounds(tol 4)
+--------------------------------------------------------------------
+页签        | 结果
+overview    | 14/15 在 ±4 内;唯一超差 = 「当前会话」会话 id 按钮 x差 5 / 宽差 -5(FIX-41 已登记)
+files       | 9/9 在 ±4 内;超差 0
+logs        | 3/3 在 ±4 内;超差 0
+evidence    | 18/18 在 ±4 内;超差 0
+diff        | 9/9 在 ±4 内;超差 0
+remote      | 4/13;超差 9 —— O3-16 登记的 D-4 / D-10 平台差异(Windows 基准是真宿主态 remoteWebStatus,深开鸿只有说明行),不是新差异
+repos       | 0/21;超差 21 —— O3-16 登记的 D-5 平台差异(仓库页依赖 gh / ag 命令行,深开鸿是说明性空状态),不是新差异
+
+三、A 四组对照基准归位复核(bd0dff5 样板对照)
+--------------------------------------------------------------------
+界面              | bd0dff5 目标      | 本次 parity-diff          | 结论
+main              | 0/0/0/0 登记 10  | 0 / 0 / 0 / 0 登记 10     | 归位(演示态 + --open 新会话占位)
+wizard-config     | 0/0/0/0 登记 6   | 0 / 0 / 0 / 0 登记 6      | 归位(选项② 连接电脑 → 配置远程模式表单)
+inspector-files   | 0/0/0/0 登记 0   | 0 / 0 / 0 / 0 登记 0      | 归位(演示链已完成,tip-dock-1)
+inspector-logs    | 0/0/0/0 登记 0   | 0 / 0 / 0 / 0 登记 0      | 归位(演示链已完成,tip-dock-4)
+四组全部用当前构建按 bd0dff5 同一状态重拍,没有用 git checkout bd0dff5 恢复任何文件。
+
+四、真实内核数据扫描(evidence/parity 下 30 个 ohos-*.json + 29 张 *-ohos.jpeg)
+--------------------------------------------------------------------
+真实内核 IP(192.168.161.1)        : 0 命中
+盘符真实工作区路径(C:\Users / G:\hmh-desktop): 0 命中
+访问令牌字段                         : 0 命中
+GitHub 用户名                        : 0 命中
+web-xxxxxx 会话 id 按钮               : 17 个 json 各 1 处 —— 是 SessionList.ets:108 新建会话本地占位 id('web-' + Date.now().toString(36),与 Windows App.tsx L547 同规则),
+                                       每次启动按时间戳生成,不是真实会话数据。真实内核的日志页只保留 evidence/ohos/v7/v7-fix5-logs-light.jpeg 一张(不在 evidence/parity)。
+
+五、B 深色总览页(evidence/ohos/v7/v7-fix40-hairline-dark.jpeg)
+--------------------------------------------------------------------
+页面:深色总览页(hmhDemo 1 + hmhTheme dark,演示链已完成,tip-dock-0),不再是 FIX-41 的远程页
+页上组头(dumpLayout):「运行时」y=104、「会话」y=237
+稳定性:间隔 2s 两张,相差 >8 级的像素 0/1024000 = 0.000%(阈 0.1%)
+行间线(沿 x 880–1000 求每行均值;卡片底色 #2c2c2e ≈ 44 级):
+  y=160 → 63.3(比相邻两行各高 ≥21.3 级)= Theme.ets:129 hairline '#3f3f41'(63,63,65)原值,深色 hairline 生效
+  y=190 → 59.2(比 y-1 高 15.0、比 y+1 高 10.0;1px 线经 JPEG 有损压缩的正常衰减)
+  结论:两条行间线都画出来了,与浅色图同位置(231 对 255)同构;零代码改动
+
+六、结论
+--------------------------------------------------------------------
+29 个界面未登记差异全部为 0;检查器五页签超差 0(remote / repos 为已登记平台差异);
+A 四组基准回到 bd0dff5 目标列且无真实内核数据;B 深色总览页补拍完成、行间线量到。
+本棒零代码改动。

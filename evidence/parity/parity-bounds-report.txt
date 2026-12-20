@@ -1,0 +1,113 @@
+BOUNDS composer-menu-light: 3/3 在 ±容差内, 超差 0 → PASS
+
+BOUNDS main-light: 35/46 在 ±容差内, 超差 0 (豁免 11) → PASS
+  region=toolbar [button] fake-m  win [774,12,92,28] ohos [914,12,92,28] Δx140 Δy0 Δw0 Δh0   # 豁免: D-1 工具栏右组整体偏移(系统标题栏占位, Δx140)
+  region=toolbar [button] 收起上下文  win [878,8,36,36] ohos [1018,8,36,36] Δx140 Δy0 Δw0 Δh0   # 豁免: D-1 工具栏右组整体偏移(系统标题栏占位, Δx140)
+  region=toolbar [button] 设置  win [926,8,36,36] ohos [1066,8,36,36] Δx140 Δy0 Δw0 Δh0   # 豁免: D-1 工具栏右组整体偏移(系统标题栏占位, Δx140)
+  region=toolbar [button] 更多  win [974,8,36,36] ohos [1114,8,36,36] Δx140 Δy0 Δw0 Δh0   # 豁免: D-1 工具栏右组整体偏移(系统标题栏占位, Δx140)
+  region=sidebar [button] 新会话 2026-12-04 00:18  win [16,154,190,28] ohos [16,182,190,28] Δx0 Δy28 Δw0 Δh0   # 豁免: 深开鸿多 2 个预置会话, 同一会话行被推到不同位置(数据差异; x/宽/高已真比, 仅 Δy 豁免)
+  region=stream [text] 给代码块加一个拷贝按钮  win [597,81,165,19] ohos [582,72,194,38] Δx-15 Δy-9   # 豁免: 用户气泡 Text 外框含 pad 8×8(Windows 导出量字形框; 字形右缘一致) —— 口径差
+  region=inspector-overview [text] 运行时  win [817,104,39,16] ohos [812,104,336,15] Δx-5 Δy0   # 豁免: ArkUI Text dump 外框含内边距(像素实测文字起点一致, Δx-5)
+  region=inspector-overview [text] 会话  win [817,238,26,16] ohos [812,238,336,15] Δx-5 Δy0   # 豁免: ArkUI Text dump 外框含内边距(像素实测文字起点一致, Δx-5)
+  region=inspector-overview [text] 工具轨迹默认折叠;证据缺失显示"无数据"  win [817,373,278,15] ohos [812,372,336,18] Δx-5 Δy-1   # 豁免: ArkUI Text dump 外框含内边距(像素实测文字起点一致, Δx-5)
+  region=composer [textbox] 任务输入  win [324,615,416,44] ohos [327,613,410,44] Δx3 Δy-2 Δw-6 Δh0   # 豁免: ArkUI TextArea 内部 3px 内缩(系统控件固有, 等监督者定)
+  region=composer [text] Enter 发送 · Shift+Ent  win [467,675,129,12] ohos [280,676,504,14] Δx-187 Δy1   # 豁免: text 角色仅 y 对齐即可(x 差 ≥ 20 = 两端对齐方式不同, 视觉一致)
+
+BOUNDS model-menu-light: 0/2 在 ±容差内, 超差 0 (豁免 2) → PASS
+  region=menu-model [menuitem] fake-m demo  win [647,51,250,22] ohos [745,51,250,22] Δx98 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx98)
+  region=menu-model [menuitem] fake-m-vision demo-v  win [647,73,250,22] ohos [745,73,250,22] Δx98 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx98)
+
+BOUNDS more-menu-light: 0/8 在 ±容差内, 超差 0 (豁免 8) → PASS
+  region=menu-more [menuitem] 新建会话 Ctrl+N  win [815,55,190,22] ohos [943,55,190,22] Δx128 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx128)
+  region=menu-more [menuitem] 设置… Ctrl+,  win [815,77,190,22] ohos [943,77,190,22] Δx128 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx128)
+  region=menu-more [menuitem] 键盘快捷键 Ctrl+/  win [815,99,190,22] ohos [943,99,190,22] Δx128 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx128)
+  region=menu-more [menuitem] 手机远程控制  win [815,132,190,22] ohos [943,132,190,22] Δx128 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx128)
+  region=menu-more [menuitem] 语言  win [815,154,190,22] ohos [943,154,190,22] Δx128 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx128)
+  region=menu-more [menuitem] 检查更新…  win [815,187,190,22] ohos [943,187,190,22] Δx128 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx128)
+  region=menu-more [menuitem] 关于 HMH Desktop  win [815,209,190,22] ohos [943,209,190,22] Δx128 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx128)
+  region=menu-more [menuitem] 退出  win [815,242,190,22] ohos [943,242,190,22] Δx128 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx128)
+
+BOUNDS palette-light: 3/18 在 ±容差内, 超差 0 (豁免 15) → PASS
+  region=palette [group] 会话  win [306,191,541,85] ohos [307,200,546,17] Δx1 Δy9   # 豁免: ArkUI 组容器无 role 节点, group 条目即标题 Text(Windows role=group 含整组) —— 口径差, 组内选项已逐条比
+  region=palette [text] 会话  win [314,199,22,14] ohos [307,200,546,17] Δx-7 Δy1   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-7 Δy1) —— 口径差
+  region=palette [option] 新建会话 Ctrl+N  win [306,216,541,30] ohos [307,217,546,30] Δx1 Δy1 Δw5 Δh0   # 豁免: Windows 结果区滚动条占位(Δw5), 面板宽同为 560
+  region=palette [option] 停止当前任务  win [306,246,541,30] ohos [307,247,546,30] Δx1 Δy1 Δw5 Δh0   # 豁免: Windows 结果区滚动条占位(Δw5), 面板宽同为 560
+  region=palette [group] 视图  win [306,276,541,145] ohos [307,285,546,17] Δx1 Δy9   # 豁免: ArkUI 组容器无 role 节点, group 条目即标题 Text(Windows role=group 含整组) —— 口径差, 组内选项已逐条比
+  region=palette [text] 视图  win [314,284,22,14] ohos [307,285,546,17] Δx-7 Δy1   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-7 Δy1) —— 口径差
+  region=palette [option] 显示 / 隐藏侧栏 Ctrl+B  win [306,301,541,30] ohos [307,302,546,30] Δx1 Δy1 Δw5 Δh0   # 豁免: Windows 结果区滚动条占位(Δw5), 面板宽同为 560
+  region=palette [option] 显示 / 隐藏检查器 Ctrl+Alt+  win [306,331,541,30] ohos [307,332,546,30] Δx1 Δy1 Δw5 Δh0   # 豁免: Windows 结果区滚动条占位(Δw5), 面板宽同为 560
+  region=palette [option] 打开设置 Ctrl+,  win [306,361,541,30] ohos [307,362,546,30] Δx1 Δy1 Δw5 Δh0   # 豁免: Windows 结果区滚动条占位(Δw5), 面板宽同为 560
+  region=palette [option] 键盘快捷键 Ctrl+/  win [306,391,541,30] ohos [307,392,546,30] Δx1 Δy1 Δw5 Δh0   # 豁免: Windows 结果区滚动条占位(Δw5), 面板宽同为 560
+  region=palette [group] 检查器  win [306,421,541,235] ohos [307,430,546,17] Δx1 Δy9   # 豁免: ArkUI 组容器无 role 节点, group 条目即标题 Text(Windows role=group 含整组) —— 口径差, 组内选项已逐条比
+  region=palette [text] 检查器  win [314,429,33,14] ohos [307,430,546,17] Δx-7 Δy1   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-7 Δy1) —— 口径差
+  region=palette [option] 上下文:总览  win [306,446,541,30] ohos [307,447,546,30] Δx1 Δy1 Δw5 Δh0   # 豁免: Windows 结果区滚动条占位(Δw5), 面板宽同为 560
+  region=palette [option] 上下文:文件  win [306,476,541,30] ohos [307,477,546,30] Δx1 Δy1 Δw5 Δh0   # 豁免: Windows 结果区滚动条占位(Δw5), 面板宽同为 560
+  region=palette [option] 上下文:变更  win [306,506,541,30] ohos [307,507,546,22] Δx1 Δy1 Δw5 Δh-8   # 豁免: 结果区底缘被面板 max-height 60vh 裁切(两端同样裁, dump 报裁后高 Δh-8) —— 口径差
+
+BOUNDS session-menu-light: 0/5 在 ±容差内, 超差 0 (豁免 5) → PASS
+  region=menu-session [menuitem] 重命名…  win [225,225,190,22] ohos [125,73,190,22] Δx-100 Δy-152 Δw0 Δh0   # 豁免: 会话菜单位置由触点决定(右键自动化不可用, 长按取证; 尺寸/项距已比)
+  region=menu-session [menuitem] 置顶  win [225,247,190,22] ohos [125,95,190,22] Δx-100 Δy-152 Δw0 Δh0   # 豁免: 会话菜单位置由触点决定(右键自动化不可用, 长按取证; 尺寸/项距已比)
+  region=menu-session [menuitem] 导出 Markdown  win [225,269,190,22] ohos [125,117,190,22] Δx-100 Δy-152 Δw0 Δh0   # 豁免: 会话菜单位置由触点决定(右键自动化不可用, 长按取证; 尺寸/项距已比)
+  region=menu-session [menuitem] 归档(可恢复)  win [225,302,190,22] ohos [125,150,190,22] Δx-100 Δy-152 Δw0 Δh0   # 豁免: 会话菜单位置由触点决定(右键自动化不可用, 长按取证; 尺寸/项距已比)
+  region=menu-session [menuitem] 移到废纸篓(可恢复)  win [225,324,190,22] ohos [125,172,190,22] Δx-100 Δy-152 Δw0 Δh0   # 豁免: 会话菜单位置由触点决定(右键自动化不可用, 长按取证; 尺寸/项距已比)
+
+BOUNDS settings-about-light: 10/11 在 ±容差内, 超差 0 (豁免 1) → PASS
+  region=settings-about [button] Lucide(ISC License)  win [306,281,548,16] ohos [306,276,548,16] Δx0 Δy-5 Δw0 Δh0   # 豁免: 关于页许可折叠行: 上方许可正文行高平台差(1.5 对 1.6)致下方行 Δy-5
+
+BOUNDS settings-appearance-light: 12/12 在 ±容差内, 超差 0 → PASS
+
+BOUNDS settings-approval-light: 15/15 在 ±容差内, 超差 0 → PASS
+
+BOUNDS settings-general-light: 19/19 在 ±容差内, 超差 0 → PASS
+
+BOUNDS settings-kernel-light: 13/13 在 ±容差内, 超差 0 → PASS
+
+BOUNDS settings-providers-light: 22/23 在 ±容差内, 超差 0 (豁免 1) → PASS
+  region=settings-providers [text] 密钥 ····1234  win [781,134,73,16] ohos [775,134,79,15] Δx-6 Δy0   # 豁免: 密钥掩码等宽字宽差(字体度量平台差, 右缘一致)
+
+BOUNDS shortcuts-light: 14/25 在 ±容差内, 超差 0 (豁免 11) → PASS
+  region=shortcuts [text] Ctrl + K  win [754,184,46,16] ohos [748,184,57,18] Δx-6 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-6 Δy0) —— 口径差
+  region=shortcuts [text] Ctrl + N  win [753,214,47,16] ohos [747,214,58,18] Δx-6 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-6 Δy0) —— 口径差
+  region=shortcuts [text] Ctrl + ,  win [759,244,41,16] ohos [754,244,51,18] Δx-5 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-5 Δy0) —— 口径差
+  region=shortcuts [text] Ctrl + B  win [754,274,46,16] ohos [748,274,57,18] Δx-6 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-6 Δy0) —— 口径差
+  region=shortcuts [text] Ctrl + F  win [755,334,45,16] ohos [750,334,55,18] Δx-5 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-5 Δy0) —— 口径差
+  region=shortcuts [text] Ctrl + /  win [758,364,42,16] ohos [752,364,53,18] Δx-6 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-6 Δy0) —— 口径差
+  region=shortcuts [text] ↑ ↓ Enter  win [740,394,60,16] ohos [728,394,77,18] Δx-12 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-12 Δy0) —— 口径差
+  region=shortcuts [text] Enter  win [768,424,32,16] ohos [761,424,44,18] Δx-7 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-7 Δy0) —— 口径差
+  region=shortcuts [text] Shift + Enter  win [725,454,75,16] ohos [719,454,86,18] Δx-6 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-6 Δy0) —— 口径差
+  region=shortcuts [text] Ctrl + Enter  win [731,484,69,16] ohos [725,484,80,18] Δx-6 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-6 Δy0) —— 口径差
+  region=shortcuts [text] Esc  win [778,514,22,16] ohos [773,514,32,18] Δx-5 Δy0   # 豁免: ArkUI Text 的 dump 外框含内边距(≤12), 像素实测文字起点一致(Δx-5 Δy0) —— 口径差
+
+BOUNDS title-menu-light: 0/3 在 ±容差内, 超差 0 (豁免 3) → PASS
+  region=menu-title [menuitem] 重命名…  win [219,47,190,22] ohos [289,47,190,22] Δx70 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx70)
+  region=menu-title [menuitem] 导出 Markdown  win [219,69,190,22] ohos [289,69,190,22] Δx70 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx70)
+  region=menu-title [menuitem] 归档(可恢复)  win [219,102,190,22] ohos [289,102,190,22] Δx70 Δy0 Δw0 Δh0   # 豁免: D-1 菜单随工具栏右组按钮整体偏移(系统标题栏占位, Δx70)
+
+BOUNDS toast-light: 1/1 在 ±容差内, 超差 0 → PASS
+
+BOUNDS wizard-config-light: 0/2 在 ±容差内, 超差 0 (豁免 2) → PASS
+  region=wizard [button] 上一步  win [292,443,77,28] ohos [292,504,76,28] Δx0 Δy61 Δw-1 Δh0   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+  region=wizard [button] 取消  win [371,443,52,28] ohos [370,504,51,28] Δx-1 Δy61 Δw-1 Δh0   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+
+BOUNDS wizard-detect-light: 0/3 在 ±容差内, 超差 0 (豁免 3) → PASS
+  region=wizard [heading] 检测  win [302,231,556,26] ohos [302,342,556,26] Δx0 Δy111   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+  region=wizard [button] 上一步  win [292,536,77,28] ohos [292,424,76,28] Δx0 Δy-112 Δw-1 Δh0   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+  region=wizard [button] 取消  win [371,536,52,28] ohos [370,424,51,28] Δx-1 Δy-112 Δw-1 Δh0   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+
+BOUNDS wizard-done-light: 3/3 在 ±容差内, 超差 0 → PASS
+
+BOUNDS wizard-install-light: 2/2 在 ±容差内, 超差 0 → PASS
+
+BOUNDS wizard-select-light: 0/6 在 ±容差内, 超差 0 (豁免 6) → PASS
+  region=wizard [heading] 选择运行时  win [302,230,556,26] ohos [302,217,556,26] Δx0 Δy-13   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+  region=wizard [group] 选择运行时  win [302,268,556,174] ohos [302,255,556,201] Δx0 Δy-13   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+  region=wizard [button] 跳过(演示模式) 假数据体验界面,稍后可  win [302,388,556,54] ohos [302,399,556,57] Δx0 Δy11 Δw0 Δh3   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+  region=wizard [button] 上一步  win [292,536,77,28] ohos [292,549,76,28] Δx0 Δy13 Δw-1 Δh0   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+  region=wizard [button] 取消  win [371,536,52,28] ohos [370,549,51,28] Δx-1 Δy13 Δw-1 Δh0   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+  region=wizard [button] 开始安装  win [780,536,78,28] ohos [781,549,77,28] Δx1 Δy13 Δw-1 Δh0   # 豁免: 向导卡垂直居中: 内容高度差(文案行数 / 不可达基准帧)致整卡平移; 卡内布局与尺寸已对齐
+
+BOUNDS wizard-welcome-light: 6/6 在 ±容差内, 超差 0 → PASS
+
+BOUNDS workspace-menu-light: 3/3 在 ±容差内, 超差 0 → PASS
+
+# parity-bounds --all 容差 4px · 2026-12-06T10:11:23.734Z · 0 个界面 FAIL

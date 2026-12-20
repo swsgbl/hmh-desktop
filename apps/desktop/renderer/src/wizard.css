@@ -1,0 +1,88 @@
+/* 首启安装向导(蓝本 §5.13,Setup Assistant 气质)。L4 浮层:不透明 + 窗口级阴影;遮罩不做模糊(铁律 3)。 */
+.wizard-overlay {
+  position: fixed; inset: 0; z-index: 95; display: flex; overflow-y: auto; padding: 10px 12px;
+  background: var(--hmh-bg-scrim-strong);
+  animation: hmh-fade-in var(--hmh-dur-base) var(--hmh-ease);
+}
+.wizard-card {
+  width: 620px; max-width: 100%; max-height: 100%; min-height: fit-content; margin: auto; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 14px; padding: 28px 32px 20px;
+  background: var(--hmh-bg-elevated); border-radius: 14px; box-shadow: var(--hmh-shadow-lg);
+  animation: hmh-sheet-in var(--hmh-dur-sheet) var(--hmh-ease-out);
+}
+
+/* 品牌块 56px、圆角 14、蓝紫渐变底 */
+.wizard-brand {
+  display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto; border-radius: 14px;
+  color: var(--hmh-label-on-accent); background: linear-gradient(135deg, var(--hmh-accent), var(--hmh-purple));
+}
+.wizard-brand .hmh-icon { width: 28px; height: 28px; }
+
+/* 步骤圆点:6px;当前 accent / 已过 secondary / 未到 fill-primary;页名视觉隐藏(读屏可读) */
+.wizard-steps { display: flex; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wizard-step {
+  position: relative; width: 6px; height: 6px; border-radius: var(--hmh-radius-full);
+  background: var(--hmh-fill-primary);
+  transition: background-color var(--hmh-dur-base) var(--hmh-ease);
+}
+.wizard-step.past { background: var(--hmh-label-secondary); }
+.wizard-step.on { background: var(--hmh-accent); }
+.wizard-step-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 页标题 title-1(欢迎 / 完成页 large-title);说明居中 secondary */
+.wizard-body { display: flex; flex-direction: column; gap: 12px; }
+.wizard-title { margin: 0; text-align: center; font: var(--hmh-text-title-1); letter-spacing: var(--hmh-tracking-title-1); color: var(--hmh-label); }
+.wizard-title.lead { font: var(--hmh-text-large-title); letter-spacing: var(--hmh-tracking-large-title); }
+.wizard-text { max-width: 480px; margin: 0 auto; text-align: center; font: var(--hmh-text-body); line-height: 1.6; color: var(--hmh-label-secondary); }
+.wizard-text.left { max-width: none; margin: 0; text-align: left; }
+.wizard-note {
+  margin: 0; padding: 8px 12px; border-radius: var(--hmh-radius-8); background: var(--hmh-bg-grouped);
+  font: var(--hmh-text-callout); line-height: 1.55; color: var(--hmh-label-secondary);
+}
+.wizard-detect-found { padding: 12px 14px; border-radius: var(--hmh-radius-10); background: var(--hmh-bg-grouped); }
+
+/* 选项行:分组底圆角 10 + 发丝描边;选中 = accent 描边 + 单选圆实心白点 */
+.wizard-opt-list { display: flex; flex-direction: column; gap: 6px; }
+.wizard-opt {
+  display: grid; grid-template-columns: 14px 1fr; column-gap: 10px; align-items: start; text-align: left;
+  min-height: 44px; padding: 10px 14px; border-radius: var(--hmh-radius-10);
+  background: var(--hmh-bg-grouped); color: var(--hmh-label);
+  box-shadow: inset 0 0 0 0.5px var(--hmh-border);
+  transition: box-shadow var(--hmh-dur-fast) var(--hmh-ease);
+}
+.wizard-opt:hover { box-shadow: inset 0 0 0 999px var(--hmh-fill-tertiary), inset 0 0 0 0.5px var(--hmh-border); }
+.wizard-opt.on, .wizard-opt.on:hover { box-shadow: inset 0 0 0 1px var(--hmh-accent); }
+.wizard-radio { position: relative; width: 14px; height: 14px; margin-top: 1px; border-radius: var(--hmh-radius-full); background: var(--hmh-fill-secondary); box-shadow: inset 0 0 0 0.5px var(--hmh-border); }
+.wizard-opt.on .wizard-radio { background: var(--hmh-accent); box-shadow: none; }
+.wizard-opt.on .wizard-radio::after { content: ''; position: absolute; inset: 4px; border-radius: var(--hmh-radius-full); background: var(--hmh-label-on-accent); }
+.wizard-opt-title { font: var(--hmh-text-body); font-weight: var(--hmh-weight-medium); color: var(--hmh-label); overflow-wrap: anywhere; }
+.wizard-opt-note { grid-column: 2; font: var(--hmh-text-callout); line-height: 1.5; color: var(--hmh-label-secondary); overflow-wrap: anywhere; }
+
+/* 底部操作条:顶部发丝线;左 = 后退 / 取消 / 跳过,右 = 次要 + prominent */
+.wizard-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 14px; border-top: 0.5px solid var(--hmh-separator); }
+.wizard-footer-side { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -10px; }
+.wizard-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.wizard-back .hmh-icon { margin-left: -4px; margin-right: -2px; }
+
+/* 安装:进度条 4px + 阶段文字 + 日志;失败 = 红字说明 */
+.wizard-progress { height: 4px; border-radius: var(--hmh-radius-full); background: var(--hmh-fill-secondary); overflow: hidden; }
+.wizard-progress-fill { height: 100%; background: var(--hmh-accent); transition: width var(--hmh-dur-base) var(--hmh-ease); }
+.wizard-progress.indeterminate .wizard-progress-fill { width: 34%; animation: wizard-slide 1.2s var(--hmh-ease-in-out) infinite; }
+@keyframes wizard-slide { 0% { margin-left: -34%; } 100% { margin-left: 100%; } }
+.wizard-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.wizard-auto-text { flex: 1 1 160px; }
+.wizard-alt { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.wizard-alt-link { padding: 2px 0; font: var(--hmh-text-callout); color: var(--hmh-accent-text); }
+.wizard-alt-link:hover { text-decoration: underline; }
+.wizard-install-log {
+  max-height: 110px; overflow-y: auto; margin: 0; padding: 8px 12px; border-radius: var(--hmh-radius-8);
+  background: var(--hmh-bg-grouped); font: var(--hmh-text-code); color: var(--hmh-label-secondary);
+  white-space: pre-wrap; word-break: break-all; user-select: text; -webkit-user-select: text;
+}
+.wizard-error { font: var(--hmh-text-body); line-height: 1.6; color: var(--hmh-red-text); text-align: center; overflow-wrap: anywhere; }
+
+@media (max-width: 480px) {
+  .wizard-overlay { padding: 8px; }
+  .wizard-card { padding: 20px 16px 14px; gap: 12px; }
+  .wizard-footer-side, .wizard-actions { margin-left: 0; }
+}

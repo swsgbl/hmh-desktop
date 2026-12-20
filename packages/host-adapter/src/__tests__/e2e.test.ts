@@ -147,16 +147,20 @@ test('断线重连:Last-Event-ID 补拉不丢最终状态', async () => {
   );
   const ep = await sup.start();
   try {
-    // 第一段连接:收到第一个 tool.completed 立刻断开(保证终态还没到,
-    // lastEventId 落在 run.completed 之前——重放环里才有东西可补)
+    const client = new DesktopHostClient(`http://127.0.0.1:${ep.port}`, 'e2e-tok2');
+    // 第一段连接:收到 tool.completed 立刻断开。任务用 ask 模式 —— 脚本停在审批上,不会自己走到终态;
+    // 终态留到断线之后、没有任何连接在线时再触发(见下),重连时它就只能来自重放
     const store1 = new EventStore();
     const ac1 = new AbortController();
     let lastEventId = '';
+    let signalConnected!: () => void;
+    const connected = new Promise<void>((resolve) => { signalConnected = resolve; });
     const it1 = (async () => {
       const res = await fetch(`http://127.0.0.1:${ep.port}/api/events`, {
         headers: { 'x-hmh-key': 'e2e-tok2', accept: 'text/event-stream' },
         signal: ac1.signal,
       });
+      signalConnected(); // 响应头到了:服务端已经把这个连接记进转发名单(登记紧跟在写响应头之后,同一个同步段)
       const reader = res.body!.getReader();
       const dec = new TextDecoder();
       let buf = '';
@@ -174,27 +178,36 @@ test('断线重连:Last-Event-ID 补拉不丢最终状态', async () => {
               try {
                 const env = JSON.parse(f.slice(5)) as { kind?: string };
                 store1.apply(env as never);
-                if (env.kind === 'tool.completed') ac1.abort(); // 中途断线
+                // 中途断线:收到 tool.completed 就停,同一次读取里挤在它后面的帧不再处理 ——
+                // 否则 store1 已经是终态、lastEventId 也越过了 run.completed,下面的前提就不成立(机器忙时几帧会一起到达)
+                if (env.kind === 'tool.completed') { ac1.abort(); return; }
               } catch { /* not envelope */ }
             }
           }
         }
       }
     })();
-    await new Promise((r) => setTimeout(r, 150));
-    const r = await new DesktopHostClient(`http://127.0.0.1:${ep.port}`, 'e2e-tok2')
-      .postJson<{ ok: boolean; runId: string }>('/api/task', { text: 'reconnect me', sessionId: 'e2e-r1', mode: 'auto' });
+    void it1.catch(signalConnected); // 连接没建起来也不卡在下面,让断言去红
+    await connected;
+    const r = await client.postJson<{ ok: boolean; runId: string }>('/api/task', { text: 'reconnect me', sessionId: 'e2e-r1', mode: 'ask' });
     await it1.catch(() => undefined);
     assert.notEqual(lastEventId, '', '第一段连接收到过帧');
     assert.notEqual(store1.view('e2e-r1', r.runId)?.status, 'completed', '断开时终态未到(前提成立)');
+
+    // 断线期间任务走到终态:等审批挂起(此刻没有连接在线),再拒绝 —— 终态发出时没人能实时收到
+    const deadline = Date.now() + 10_000;
+    while (!(await client.getJson<{ approvalPending: boolean }>('/api/state').then((s) => s.approvalPending, () => false))) {
+      assert.ok(Date.now() < deadline, '审批已挂起(脚本停在终态之前)');
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+    const rejected = await client.postJson<{ ok: boolean }>('/api/approve', { granted: false, sessionId: 'e2e-r1' });
+    assert.equal(rejected.ok, true);
 
     // 第二段连接:带 Last-Event-ID 重连,必须补齐到 completed
     const store2 = new EventStore();
     const ac2 = new AbortController();
     const it2 = (async () => {
-      for await (const env of new DesktopHostClient(`http://127.0.0.1:${ep.port}`, 'e2e-tok2').events(lastEventId, ac2.signal)) {
-        store2.apply(env);
-      }
+      for await (const env of client.events(lastEventId, ac2.signal)) store2.apply(env);
     })();
     const done = await waitUntil(() => store2.view('e2e-r1', r.runId)?.status === 'completed', 10_000);
     ac2.abort();
@@ -202,6 +215,10 @@ test('断线重连:Last-Event-ID 补拉不丢最终状态', async () => {
     assert.ok(done, `重连后补齐最终状态(实际 ${store2.view('e2e-r1', r.runId)?.status ?? 'none'})`);
     const kinds = store2.view('e2e-r1', r.runId)?.events.map((e) => e.kind) ?? [];
     assert.ok(kinds.includes('run.completed'), '补拉包含终态事件');
+    for (const kind of ['approval.required', 'artifact.created'] as const) {
+      assert.ok(kinds.includes(kind), `${kind} 是断线之后才发生的,只能来自重放`);
+    }
+    assert.equal(kinds.includes('tool.completed'), false, '断线之前的帧不重发(只补 Last-Event-ID 之后的)');
   } finally {
     await sup.stop();
   }

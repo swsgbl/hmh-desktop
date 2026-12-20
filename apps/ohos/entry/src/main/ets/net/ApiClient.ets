@@ -18,7 +18,15 @@ export class ApiError extends Error {
   }
 }
 
-export class ApiClient {
+/** FIX-14: 请求出口的最小表面(getJson / postJson / getText)。ApiClient(真实内核)与 DemoRuntime(演示假宿主)同签名,
+ *  AppStore.api() 按演示开关二选一; 消费方只依赖这三个方法, 真实模式代码路径零改动。 */
+export interface ApiLike {
+  getJson: <T>(path: string) => Promise<T>
+  postJson: <T>(path: string, body: object | null) => Promise<T>
+  getText: (path: string) => Promise<string>
+}
+
+export class ApiClient implements ApiLike {
   private baseUrl: string
   private token: string
 
@@ -38,6 +46,38 @@ export class ApiClient {
 
   async postJson<T>(path: string, body: object | null): Promise<T> {
     return this.request<T>(http.RequestMethod.POST, path, body)
+  }
+
+  /**
+   * v7 O3-11: 纯文本 GET(Windows main L1137 `GET /api/sessions/<id>/export.md` 原样返回 Markdown)。
+   * 不走 JSON.parse; 非 2xx 与 request 同口径抛 ApiError。
+   */
+  async getText(path: string): Promise<string> {
+    let client: http.HttpRequest | null = null
+    try {
+      client = http.createHttp()
+      const header: Record<string, string> = {
+        'Accept': 'text/markdown, text/plain, */*'
+      }
+      if (this.token !== '') {
+        header['x-hmh-key'] = this.token
+      }
+      const options: http.HttpRequestOptions = {
+        method: http.RequestMethod.GET,
+        header: header,
+        connectTimeout: 8000,
+        readTimeout: 15000
+      }
+      const resp = await client.request(this.baseUrl + path, options)
+      if (resp.responseCode >= 400) {
+        throw makeApiError(resp.responseCode, resp.result as string)
+      }
+      return typeof resp.result === 'string' ? resp.result : ''
+    } finally {
+      if (client !== null) {
+        client.destroy()
+      }
+    }
   }
 
   private async request<T>(method: http.RequestMethod, path: string, body: object | null): Promise<T> {

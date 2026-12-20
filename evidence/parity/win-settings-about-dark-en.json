@@ -1,0 +1,160 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "General",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Appearance",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Kernel",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Approval",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Model Providers",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "About",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-about",
+      "items": [
+        {
+          "role": "text",
+          "name": "Application",
+          "bounds": [
+            298,
+            102,
+            71,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Version",
+          "bounds": [
+            306,
+            138,
+            46,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "v44.7.0",
+          "bounds": [
+            810,
+            138,
+            44,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Check for Updates…",
+          "bounds": [
+            306,
+            172,
+            135,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Open-source Licenses",
+          "bounds": [
+            298,
+            220,
+            141,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Inter (SIL Open Font License 1.1)",
+          "bounds": [
+            306,
+            252,
+            548,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Lucide (ISC License)",
+          "bounds": [
+            306,
+            281,
+            548,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Fonts and icons are bundled locally; nothing loads from the network.",
+          "bounds": [
+            298,
+            304,
+            383,
+            15
+          ]
+        }
+      ]
+    }
+  ]
+}

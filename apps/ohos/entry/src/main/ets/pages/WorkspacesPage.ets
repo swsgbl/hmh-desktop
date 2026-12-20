@@ -10,6 +10,12 @@ import { MotionSpinner } from '../components/MotionSpinner'
 
 @Component
 export struct WorkspacesPage {
+  @StorageProp('themeRev') themeRev: number = 0   // O2-e: 深色依赖
+  /** FIX-4: 主题取值出口(方法体内读 this.themeRev → ArkUI 运行时把该属性登记为依赖; themeRev 变 → 此处重算)。
+   *  根节点的 .opacity(themeRev) 挂钩不会传给子节点; getter 出口在本平台冷启动即崩(TypeError)——一律方法出口。 */
+  private tc(v: string): string {
+    return this.themeRev >= 0 ? v : v
+  }
   @State data: WorkspacesResp = { current: '', items: [] } as WorkspacesResp
   @State loading: boolean = false
   @State errMsg: string = ''
@@ -37,14 +43,14 @@ export struct WorkspacesPage {
       if (this.data.current !== '') {
         Text(`当前: ${this.data.current}`)
           .fontSize(14)
-          .fontColor(Th.c.success)
+          .fontColor(this.tc(Th.c.success))
           .width('100%')
       }
       if (this.notice !== '') {
-        Text(this.notice).fontSize(13).fontColor(Th.c.brand).width('100%')
+        Text(this.notice).fontSize(13).fontColor(this.tc(Th.c.brand)).width('100%')
       }
       if (this.errMsg !== '') {
-        Text(this.errMsg).fontSize(13).fontColor(Th.c.danger).width('100%')
+        Text(this.errMsg).fontSize(13).fontColor(this.tc(Th.c.danger)).width('100%')
       }
       if (this.loading) {
         MotionSpinner({ side: 28 })
@@ -62,7 +68,7 @@ export struct WorkspacesPage {
                 if (w.id === this.data.current) {
                   Text('● 当前')
                     .fontSize(12)
-                    .fontColor(Th.c.success)
+                    .fontColor(this.tc(Th.c.success))
                 } else {
                   Button('切换')
                     .fontSize(12)
@@ -73,13 +79,13 @@ export struct WorkspacesPage {
               .width('100%')
               Text(w.path)
                 .fontSize(11)
-                .fontColor(Th.c.text3)
+                .fontColor(this.tc(Th.c.text3))
                 .width('100%')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
             .padding(12)
-            .backgroundColor(Th.c.l1)
+            .backgroundColor(this.tc(Th.c.l1))
             .borderRadius(12)
             .width('100%')
           }, (w: WorkspaceInfo) => w.id)
@@ -89,6 +95,7 @@ export struct WorkspacesPage {
       .layoutWeight(1)
       .width('100%')
     }
+    .opacity(this.themeRev >= 0 ? 1 : 1)   // O2-e: 主题依赖(themeRev 变 → 重绘 Th.c.*)
     .padding(16)
     .width('100%')
     .height('100%')

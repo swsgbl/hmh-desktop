@@ -1,0 +1,115 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "Detect",
+          "bounds": [
+            302,
+            231,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Detected hmharness v0.0.0-verify already installed",
+          "bounds": [
+            316,
+            281,
+            315,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Share and use it (recommended) · verify://fake-entry",
+          "bounds": [
+            316,
+            310,
+            295,
+            15
+          ]
+        },
+        {
+          "role": "group",
+          "name": "Detect",
+          "bounds": [
+            302,
+            363,
+            556,
+            144
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Use it (default)",
+          "bounds": [
+            302,
+            363,
+            556,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Download a fresh copy instead",
+          "bounds": [
+            302,
+            413,
+            556,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Use the built-in kernel",
+          "bounds": [
+            302,
+            463,
+            556,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Back",
+          "bounds": [
+            292,
+            536,
+            68,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Cancel",
+          "bounds": [
+            362,
+            536,
+            69,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Next",
+          "bounds": [
+            803,
+            536,
+            55,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

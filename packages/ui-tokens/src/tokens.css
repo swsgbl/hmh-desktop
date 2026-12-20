@@ -1,99 +1,148 @@
-/* HMH Desktop v4 设计 token — DSH 设计语言(docs/prompts/design-language-dsh.md)
-   alias 语义变量:浅色默认(:root)+ 深色([data-theme='dark'])同 alias 换值。
-   色值锚点:蓝本 §1/§5 + evidence/dsh(dsh-web-frontend dist CSS 实值换算)。
-   token 纪律:新代码一律用语义 token;文件尾的旧 --hmh-* 别名仅作兼容兜底。 */
+/* HMH Desktop 设计 token — Apple 设计语言(docs/prompts/design-language-apple.md,蓝本 §1–§6)。
+   三套同源:浅色 :root + 深色 :root[data-theme='dark'] + 高对比 prefers-contrast: more。
+   玻璃层的生效色(--hmh-glass-*)由主进程写的 data-material 决定:acrylic = 半透明染色
+   (系统材质在其后透出),其余 = 不透明回退 --hmh-bg-glass-solid。TS 侧同源数值见 index.ts。
+   字阶 token 是 font 简写(字重 字号/行高 字体),tracking 单列。新代码不写字面色值。 */
 :root {
-  /* ---- 表面分层 ---- */
-  --hmh-bg-base: #f9fafb;      /* 全局底色 */
-  --hmh-bg-layer-1: #ffffff;   /* 卡片/输入/标题栏底 */
-  --hmh-bg-layer-2: #f2f3f5;   /* pill/次级面板底 */
-  --hmh-bg-menu: #ffffff;      /* 菜单/浮层底 */
-  --hmh-bg-mask: rgb(15 17 21 / 32%);        /* 命令面板遮罩 */
-  --hmh-bg-mask-strong: rgb(15 17 21 / 55%); /* 阻断式引导遮罩 */
+  color-scheme: light;
 
-  /* ---- 文字四级 ---- */
-  --hmh-label-primary: #0f1115;
-  --hmh-label-secondary: #61666b;
-  --hmh-label-tertiary: #81858c;
-  --hmh-label-dimmed: #adb0b6; /* 占位符 */
+  /* ---- §1.1 字体栈 ---- */
+  --hmh-font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text',
+    'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC',
+    'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --hmh-font-mono: 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas,
+    'Microsoft YaHei UI', monospace;
+  --hmh-weight-regular: 400;
+  --hmh-weight-medium: 500;
+  --hmh-weight-semibold: 600;
 
-  /* ---- 品牌与主按钮 ---- */
-  --hmh-brand-primary: #3964fe;
-  --hmh-button-primary-fill: var(--hmh-brand-primary);
-  --hmh-button-primary-hover: #2f52e0;
-  --hmh-button-primary-fg: #ffffff;
+  /* ---- §1.2 字阶(macOS built-in text styles;px = pt 1:1) ---- */
+  --hmh-text-large-title: 400 26px/32px var(--hmh-font-sans);
+  --hmh-tracking-large-title: 0.0031em;
+  --hmh-text-title-1: 400 22px/26px var(--hmh-font-sans);
+  --hmh-tracking-title-1: -0.0055em;
+  --hmh-text-title-2: 400 17px/22px var(--hmh-font-sans);
+  --hmh-tracking-title-2: -0.0253em;
+  --hmh-text-title-3: 400 15px/20px var(--hmh-font-sans);
+  --hmh-tracking-title-3: -0.0153em;
+  --hmh-text-headline: 600 13px/16px var(--hmh-font-sans);
+  --hmh-tracking-headline: -0.0062em;
+  --hmh-text-body: 400 13px/16px var(--hmh-font-sans);
+  --hmh-tracking-body: -0.0062em;
+  --hmh-text-callout: 400 12px/15px var(--hmh-font-sans);
+  --hmh-tracking-callout: 0;
+  --hmh-text-subheadline: 400 11px/14px var(--hmh-font-sans);
+  --hmh-tracking-subheadline: 0.0055em;
+  --hmh-text-footnote: 400 10px/13px var(--hmh-font-sans);
+  --hmh-tracking-footnote: 0.012em;
 
-  /* ---- 边框 ---- */
-  --hmh-border-l1: rgb(0 0 0 / 5%);   /* 极细分隔 */
-  --hmh-border-l2: rgb(0 0 0 / 10%);  /* 输入框/卡片常规边 */
-  --hmh-border-inverted: rgb(0 0 0 / 8%); /* 浮层菜单边 */
+  /* ---- §1.3 会话正文(阅读层) ---- */
+  --hmh-text-prose: 400 15px/24px var(--hmh-font-sans);
+  --hmh-text-prose-h1: 600 20px/26px var(--hmh-font-sans);
+  --hmh-text-prose-h2: 600 17px/22px var(--hmh-font-sans);
+  --hmh-text-prose-h3: 600 15px/20px var(--hmh-font-sans);
+  --hmh-text-code: 400 12px/18px var(--hmh-font-mono);
 
-  /* ---- 交互底色 ---- */
-  --hmh-interactive-bg-hover: rgb(0 0 0 / 4%);
-  --hmh-interactive-bg-active: rgb(0 0 0 / 8%);
-  --hmh-list-active-bg: #ebeef2;      /* 列表选中项实底(DSH ghost-active) */
+  /* ---- §2.1 文字与分隔 ---- */
+  --hmh-label: #000000;
+  --hmh-label-secondary: #636368;
+  --hmh-label-tertiary: rgb(0 0 0 / 30%);
+  --hmh-label-quaternary: rgb(0 0 0 / 10%);
+  --hmh-label-on-accent: #ffffff;
+  --hmh-separator: rgb(0 0 0 / 8%);
+  --hmh-separator-opaque: #d2d2d7;
+  /* 控件发丝描边:宽度与颜色分列,高对比模式整体升为 1px 不透明(§2.5) */
+  --hmh-stroke: 0.5px;
+  --hmh-border: rgb(0 0 0 / 12%);
 
-  /* ---- 状态色(浅色下兼顾小字可读,深色换亮档) ---- */
-  --hmh-state-success: #16a34a;
-  --hmh-state-warn: #dd8629;
-  --hmh-state-error: #ec1313;
+  /* ---- §2.2 填充与表面 ---- */
+  --hmh-fill-tertiary: rgb(0 0 0 / 4%);
+  --hmh-fill-secondary: rgb(0 0 0 / 6%);
+  --hmh-fill-primary: rgb(0 0 0 / 10%);
+  --hmh-bg-window: #ffffff;
+  --hmh-bg-elevated: #ffffff;
+  --hmh-bg-grouped: #f2f2f7;
+  --hmh-bg-grouped-cell: #ffffff;
+  --hmh-bg-scrim: rgb(0 0 0 / 18%);
+  --hmh-bg-scrim-strong: rgb(0 0 0 / 32%);
+  /* §5.11 会话流表面 */
+  --hmh-bg-bubble: #e9e9eb;
+  --hmh-bg-code: #f5f5f7;
+  /* 玻璃染色。不透明度高于蓝本的 62%/72%:Windows acrylic 没有 macOS 的窗后染色,
+     浅色压深色壁纸时次要文字不可读——实测取值,证据见 evidence/apple-design/material/ */
+  --hmh-bg-glass: rgb(246 246 248 / 72%);
+  --hmh-bg-glass-sidebar: rgb(240 240 243 / 80%);
+  --hmh-bg-glass-solid: #ebebf0;
+  --hmh-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 50%);
+  --hmh-glass-blur: blur(24px) saturate(180%);
 
-  /* ---- 八态运行状态(会话点/状态章) ---- */
-  --hmh-status-planning: #7c3aed;
-  --hmh-status-running: #3964fe;
-  --hmh-status-waiting: #dd8629;
-  --hmh-status-verifying: #3964fe;
-  --hmh-status-recovering: #c2410c;
-  --hmh-status-completed: #16a34a;
-  --hmh-status-failed: #ec1313;
-  --hmh-status-cancelled: #61666b;
+  /* 分段控件选中段 / 开关旋钮:深色下需比 elevated 更亮才看得出选中态 */
+  --hmh-segment-on: #ffffff;
+  --hmh-toggle-knob: #ffffff;
 
-  /* ---- 用户消息气泡底(品牌浅染) ---- */
-  --hmh-user-turn-bg: #e9eefe;
+  /* ---- §3 材质档位 → 玻璃层生效色(默认 = 无材质的不透明回退) ---- */
+  --hmh-glass-bar: var(--hmh-bg-glass-solid);
+  --hmh-glass-side: var(--hmh-bg-glass-solid);
+  --hmh-glass-float: var(--hmh-bg-glass-solid);
 
-  /* ---- 阴影(DSH lv1/2/3 实值;深色加重) ---- */
-  --hmh-shadow-lv1: 0 2px 4px 0 rgb(0 0 0 / 5%);
-  --hmh-shadow-lv2: 0 4px 12px 0 rgb(0 0 0 / 2%), 0 2px 8px 0 rgb(0 0 0 / 4%);
-  --hmh-shadow-lv3: 0 0 1px 0 rgb(0 0 0 / 20%), 0 0 4px 0 rgb(0 0 0 / 2%), 0 12px 32px 0 rgb(0 0 0 / 8%);
+  /* ---- §2.3 强调色 ---- */
+  --hmh-accent: #007aff;
+  --hmh-accent-hover: #0a7aff;
+  --hmh-accent-active: #0066d6;
+  --hmh-accent-text: #0066cc;
+  --hmh-accent-fill: rgb(0 122 255 / 12%);
+  --hmh-selection: var(--hmh-accent);
+  --hmh-selection-unemphasized: rgb(0 0 0 / 8%);
 
-  /* ---- 滚动条(细 thumb + hover 加深;DSH neutral 系实值) ---- */
-  --hmh-scrollbar-thumb: #e5e5e5;
-  --hmh-scrollbar-thumb-hover: #d4d4d4;
+  /* ---- §2.3 状态色 + 文字变体(小字用 -text 档,浅色下系统色直接当字对比度不足) ----
+     -text 档为通过对比度门(≥4.5:1 on glass-solid)离蓝本最近的值,见 __tests__/tokens-contrast.test.ts */
+  --hmh-green: #34c759;
+  --hmh-green-text: #1a7938;
+  --hmh-orange: #ff9500;
+  --hmh-orange-text: #c33200;
+  --hmh-red: #ff3b30;
+  --hmh-red-text: #d70015;
+  --hmh-purple: #af52de;
+  --hmh-purple-text: #8944ab;
+  --hmh-indigo: #5856d6;
+  --hmh-indigo-text: #4645b8;
+  --hmh-teal: #5ac8fa;
+  --hmh-teal-text: #0a7386;
+  --hmh-gray: #8e8e93;
+  --hmh-gray-text: #636368;
 
-  /* ---- 字体(蓝本 §2) ---- */
-  --hmh-font-ui: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --hmh-font-mono: 'SF Mono', 'JetBrains Mono', Consolas, Menlo, monospace;
+  /* 运行八态映射 */
+  --hmh-status-planning: var(--hmh-purple);
+  --hmh-status-running: var(--hmh-accent);
+  --hmh-status-waiting: var(--hmh-orange);
+  --hmh-status-verifying: var(--hmh-teal);
+  --hmh-status-recovering: var(--hmh-indigo);
+  --hmh-status-completed: var(--hmh-green);
+  --hmh-status-failed: var(--hmh-red);
+  --hmh-status-cancelled: var(--hmh-gray);
 
-  /* 字号/行高三档:12/18 · 14/22 · 16/24 */
-  --hmh-font-size-xs: 12px;  --hmh-line-height-xs: 18px;
-  --hmh-font-size-sm: 14px;  --hmh-line-height-sm: 22px;
-  --hmh-font-size-md: 16px;  --hmh-line-height-md: 24px;
+  /* ---- §3 阴影(发丝描边 + 大而柔的投影) ---- */
+  --hmh-shadow-sm: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 2px rgb(0 0 0 / 6%);
+  --hmh-shadow-md: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 2px 6px rgb(0 0 0 / 10%), 0 8px 20px rgb(0 0 0 / 8%);
+  --hmh-shadow-lg: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 12px 32px rgb(0 0 0 / 18%), 0 28px 68px rgb(0 0 0 / 14%);
 
-  /* ---- 圆角(8 输入/12 卡片菜单/18 按钮) ---- */
-  --hmh-radius-sm: 8px;
-  --hmh-radius-md: 12px;
-  --hmh-radius-lg: 18px;
-  --hmh-radius-pill: 999px; /* 任意高度下的纯胶囊(视觉等同 18px@h32) */
+  /* ---- §4 形状与尺寸 ---- */
+  --hmh-radius-4: 4px;
+  --hmh-radius-6: 6px;
+  --hmh-radius-8: 8px;
+  --hmh-radius-10: 10px;
+  --hmh-radius-12: 12px;
+  --hmh-radius-16: 16px;
+  --hmh-radius-18: 18px;
+  --hmh-radius-20: 20px;
+  --hmh-radius-full: 999px;
+  --hmh-toolbar-h: 52px;
+  --hmh-control-h: 28px;
+  --hmh-control-h-sm: 22px;
+  --hmh-icon-btn: 28px;
+  --hmh-list-row-h: 28px;
 
-  /* ---- 动效三档 ---- */
-  --hmh-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --hmh-dur-fast: 0.1s;
-  --hmh-dur: 0.2s;
-  --hmh-dur-slow: 0.3s;
-
-  /* ==== HIG RFC 2026-10-27(docs/design-rfc-apple-hig-2026-10-27.md)====
-     以下为 Apple HIG-inspired 语义 token 快照(阶段 1:只立 token,组件样式零改动)。
-     规则:纯新增,不修改上方任何既有变量;引用型变量在深色主题下自动跟随换值。
-     旧 xs/sm/md 三档与 fast/dur/slow 三档保留为底层,组件迁移逐步切换到语义档。 */
-
-  /* 字体层级:12/18 辅助 · 13/20 次要 · 15/23 正文 · 20/28 小标题 · 28/34 页面标题 */
-  --hmh-font-size-caption: 12px;  --hmh-line-height-caption: 18px; /* 辅助(同 xs) */
-  --hmh-font-size-subtle: 13px;   --hmh-line-height-subtle: 20px;  /* 次要标签 */
-  --hmh-font-size-body: 15px;     --hmh-line-height-body: 23px;    /* 正文/最终答案 */
-  --hmh-font-size-heading: 20px;  --hmh-line-height-heading: 28px; /* 小标题 */
-  --hmh-font-size-title: 28px;    --hmh-line-height-title: 34px;   /* 页面标题(28-32 区间) */
-
-  /* 间距:4px 网格六档(与 ui-tokens/src/index.ts spacing 同源) */
+  /* 间距(4px 网格,与 index.ts spacing 同源) */
   --hmh-space-xs: 4px;
   --hmh-space-sm: 8px;
   --hmh-space-md: 12px;
@@ -101,94 +150,99 @@
   --hmh-space-xl: 24px;
   --hmh-space-xxl: 32px;
 
-  /* 圆角语义:6-8 控件 · 10-12 浮层 · 14-16 面板;胶囊仅限 chip/少数按钮。
-     radius-lg(18px)在 app.css 零引用,弃用;组件圆角迁移在阶段 2 执行 */
-  --hmh-radius-control: var(--hmh-radius-sm); /* 控件(=8px,在 6-8 区间) */
-  --hmh-radius-overlay: var(--hmh-radius-md); /* 浮层(=12px,在 10-12 区间) */
-  --hmh-radius-panel: 16px;                    /* 内容面板(14-16;替代 lg=18) */
+  /* ---- §6 动效 ---- */
+  --hmh-dur-fast: 120ms;
+  --hmh-dur-base: 200ms;
+  --hmh-dur-slow: 320ms;
+  --hmh-dur-sheet: 400ms;
+  --hmh-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --hmh-ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --hmh-ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
 
-  /* 表面 4 级语义:主背景/侧栏/内容/浮层。
-     目标差异:侧栏与内容分离(侧栏=base,内容=layer-1,内容浮于侧栏之上);
-     迁移期组件仍引用 bg-layer-*,视觉不变;阶段 2 切换 */
-  --hmh-surface-base: var(--hmh-bg-base);       /* 主背景 */
-  --hmh-surface-sidebar: var(--hmh-bg-base);    /* 侧栏(目标态;现组件用 layer-1) */
-  --hmh-surface-content: var(--hmh-bg-layer-1); /* 内容层 */
-  --hmh-surface-elevated: var(--hmh-bg-menu);   /* 浮层 */
-
-  /* 动效语义档:hover 100-140ms · 面板 160-220ms · 完成 200-260ms。
-     reduce-motion 关断由 app.css 媒体查询统一处理(PR#4) */
-  --hmh-dur-hover: 120ms;    /* hover/激活反馈 */
-  --hmh-dur-panel: 180ms;    /* 面板/tab 切换 */
-  --hmh-dur-complete: 230ms; /* 完成/状态变化反馈 */
-
-  /* 焦点环(PR#4 focus-visible 样式的 token 化,供组件统一引用) */
-  --hmh-focus-ring-color: var(--hmh-brand-primary);
-  --hmh-focus-ring-width: 2px;
-  --hmh-focus-ring-offset: 2px;
-
-  /* 图标规范:统一线性 icon 集的尺寸档(Emoji/Unicode 全量替换在阶段 3) */
-  --hmh-icon-size-inline: 16px; /* 行内/按钮内 */
-  --hmh-icon-size-status: 20px; /* 状态/空态 */
-
-  /* ---- 旧 token 别名(v3 及更早;兼容兜底,新代码禁用) ---- */
-  --hmh-bg: var(--hmh-bg-base);
-  --hmh-bg-raised: var(--hmh-bg-layer-1);
-  --hmh-bg-panel: var(--hmh-bg-layer-2);
-  --hmh-border: var(--hmh-border-l2);
-  --hmh-text: var(--hmh-label-primary);
-  --hmh-text-dim: var(--hmh-label-secondary);
-  --hmh-accent: var(--hmh-brand-primary);
-  --hmh-accent-hover: var(--hmh-button-primary-hover);
-  --hmh-danger: var(--hmh-state-error);
-  --hmh-warn: var(--hmh-state-warn);
+  /* ---- §7 滚动条 ---- */
+  --hmh-scrollbar-thumb: rgb(0 0 0 / 25%);
+  --hmh-scrollbar-thumb-hover: rgb(0 0 0 / 40%);
 }
 
-/* 深色主题:同 alias 换深值(蓝本 §5:底 #101216 系,层 #16181d 系,label 反转) */
+/* ---- 深色 ---- */
 :root[data-theme='dark'] {
-  --hmh-bg-base: #101216;
-  --hmh-bg-layer-1: #16181d;
-  --hmh-bg-layer-2: #1b1e24;
-  --hmh-bg-menu: #1f222a;
-  --hmh-bg-mask: rgb(0 0 0 / 45%);
-  --hmh-bg-mask-strong: rgb(0 0 0 / 68%);
+  color-scheme: dark;
 
-  --hmh-label-primary: #f5f6f8;
-  --hmh-label-secondary: #c6cad0;
-  --hmh-label-tertiary: #a6abb3;
-  --hmh-label-dimmed: #5b5e66;
+  --hmh-label: #ffffff;
+  --hmh-label-secondary: #a1a1a6;
+  --hmh-label-tertiary: rgb(255 255 255 / 32%);
+  --hmh-label-quaternary: rgb(255 255 255 / 10%);
+  --hmh-separator: rgb(255 255 255 / 10%);
+  --hmh-separator-opaque: #38383a;
+  --hmh-border: rgb(255 255 255 / 16%);
 
-  --hmh-brand-primary: #3964fe;
-  --hmh-button-primary-fill: var(--hmh-brand-primary);
-  --hmh-button-primary-hover: #5c85ff;
-  --hmh-button-primary-fg: #ffffff;
+  --hmh-fill-tertiary: rgb(255 255 255 / 8%);
+  --hmh-fill-secondary: rgb(255 255 255 / 12%);
+  --hmh-fill-primary: rgb(255 255 255 / 18%);
+  --hmh-bg-window: #1e1e1e;
+  --hmh-bg-elevated: #2c2c2e;
+  --hmh-bg-grouped: #1b1b1d;
+  --hmh-bg-grouped-cell: #2c2c2e;
+  --hmh-bg-scrim: rgb(0 0 0 / 40%);
+  --hmh-bg-scrim-strong: rgb(0 0 0 / 60%);
+  --hmh-bg-bubble: #3a3a3c;
+  --hmh-bg-code: #2c2c2e;
+  /* 染色不透明度 82%/88%(蓝本 62%/72% 在高饱和壁纸上透成彩色斑,实测取值) */
+  --hmh-bg-glass: rgb(40 40 42 / 82%);
+  --hmh-bg-glass-sidebar: rgb(44 44 46 / 88%);
+  --hmh-bg-glass-solid: #29292b;
+  --hmh-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 8%);
+  --hmh-segment-on: #636368;
 
-  --hmh-border-l1: rgb(255 255 255 / 6%);
-  --hmh-border-l2: rgb(255 255 255 / 12%);
-  --hmh-border-inverted: rgb(255 255 255 / 8%);
+  --hmh-accent: #0a84ff;
+  --hmh-accent-hover: #409cff;
+  --hmh-accent-active: #0071e3;
+  --hmh-accent-text: #409cff;
+  --hmh-accent-fill: rgb(10 132 255 / 22%);
+  --hmh-selection-unemphasized: rgb(255 255 255 / 12%);
 
-  --hmh-interactive-bg-hover: rgb(255 255 255 / 8%);
-  --hmh-interactive-bg-active: rgb(255 255 255 / 14%);
-  --hmh-list-active-bg: #33373f;
+  --hmh-green: #30d158;
+  --hmh-green-text: #30d158;
+  --hmh-orange: #ff9f0a;
+  --hmh-orange-text: #ff9f0a;
+  --hmh-red: #ff453a;
+  --hmh-red-text: #ff6b60;
+  --hmh-purple: #bf5af2;
+  --hmh-purple-text: #c76ef4;
+  --hmh-indigo: #5e5ce6;
+  --hmh-indigo-text: #8b89f0;
+  --hmh-teal: #64d2ff;
+  --hmh-teal-text: #64d2ff;
+  --hmh-gray: #8e8e93;
+  --hmh-gray-text: #98989d;
 
-  --hmh-state-success: #4ed17e;
-  --hmh-state-warn: #f7ad31;
-  --hmh-state-error: #f25a5a;
+  --hmh-shadow-sm: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 22%);
+  --hmh-shadow-md: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 2px 6px rgb(0 0 0 / 28%), 0 8px 20px rgb(0 0 0 / 24%);
+  --hmh-shadow-lg: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 12px 32px rgb(0 0 0 / 45%), 0 28px 68px rgb(0 0 0 / 36%);
 
-  --hmh-status-planning: #a78bfa;
-  --hmh-status-running: #6f93ff;
-  --hmh-status-waiting: #f7ad31;
-  --hmh-status-verifying: #6f93ff;
-  --hmh-status-recovering: #fb923c;
-  --hmh-status-completed: #4ed17e;
-  --hmh-status-failed: #f25a5a;
-  --hmh-status-cancelled: #a6abb3;
+  --hmh-scrollbar-thumb: rgb(255 255 255 / 30%);
+  --hmh-scrollbar-thumb-hover: rgb(255 255 255 / 45%);
+}
 
-  --hmh-user-turn-bg: #20263d;
+/* ---- §3 材质档位:系统 acrylic 生效时玻璃层换半透明染色 ---- */
+:root[data-material='acrylic'] {
+  --hmh-glass-bar: var(--hmh-bg-glass);
+  --hmh-glass-side: var(--hmh-bg-glass-sidebar);
+  --hmh-glass-float: var(--hmh-bg-glass);
+}
 
-  --hmh-shadow-lv1: 0 2px 4px 0 rgb(0 0 0 / 40%);
-  --hmh-shadow-lv2: 0 4px 12px 0 rgb(0 0 0 / 36%);
-  --hmh-shadow-lv3: 0 0 1px 0 rgb(0 0 0 / 60%), 0 12px 32px 0 rgb(0 0 0 / 50%);
-
-  --hmh-scrollbar-thumb: #545557;
-  --hmh-scrollbar-thumb-hover: #65676b;
+/* ---- §2.5 高对比:次要文字加重、分隔不透明、0.5px 描边升 1px ---- */
+@media (prefers-contrast: more) {
+  :root {
+    --hmh-label-secondary: rgb(0 0 0 / 75%);
+    --hmh-label-tertiary: rgb(0 0 0 / 60%);
+    --hmh-separator: var(--hmh-separator-opaque);
+    --hmh-border: var(--hmh-separator-opaque);
+    --hmh-stroke: 1px;
+    --hmh-accent-fill: rgb(0 122 255 / 28%);
+  }
+  :root[data-theme='dark'] {
+    --hmh-label-secondary: rgb(255 255 255 / 80%);
+    --hmh-label-tertiary: rgb(255 255 255 / 65%);
+  }
 }

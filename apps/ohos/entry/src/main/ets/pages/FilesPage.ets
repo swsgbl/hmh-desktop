@@ -1,7 +1,7 @@
 /**
  * M-O5 文件:目录浏览(/api/fs) + 文件预览(/api/fs/read,64KB 截断提示)
  */
-import { Th } from '../theme/Theme'
+import { FontStack, Th } from '../theme/Theme'
 import { AppStore } from '../model/AppStore'
 import { guardFsDir, guardFsRead } from '../model/Guards'
 import { FsDirResp, FsReadResp, FsSegment, FsEntry } from '../model/Types'
@@ -10,6 +10,12 @@ import { MotionSpinner } from '../components/MotionSpinner'
 
 @Component
 export struct FilesPage {
+  @StorageProp('themeRev') themeRev: number = 0   // O2-e: 深色依赖
+  /** FIX-4: 主题取值出口(方法体内读 this.themeRev → ArkUI 运行时把该属性登记为依赖; themeRev 变 → 此处重算)。
+   *  根节点的 .opacity(themeRev) 挂钩不会传给子节点; getter 出口在本平台冷启动即崩(TypeError)——一律方法出口。 */
+  private tc(v: string): string {
+    return this.themeRev >= 0 ? v : v
+  }
   @State dir: FsDirResp | null = null
   @State preview: FsReadResp | null = null
   @State loading: boolean = false
@@ -43,7 +49,7 @@ export struct FilesPage {
             ForEach(this.dir.segments as FsSegment[], (seg: FsSegment) => {
               Text(seg.name + ' /')
                 .fontSize(12)
-                .fontColor(Th.c.brand)
+                .fontColor(this.tc(Th.c.brand))
                 .onClick(() => this.open(seg.path))
             }, (seg: FsSegment) => seg.path)
           }
@@ -56,7 +62,7 @@ export struct FilesPage {
         Scroll() {
           Column({ space: 8 }) {
             if (this.preview !== null) {
-              this.previewBox()
+              this.previewBox(this.themeRev)
             }
             ForEach(this.dir.dirs, (d: FsEntry) => {
               Row({ space: 8 }) {
@@ -65,10 +71,10 @@ export struct FilesPage {
                   .layoutWeight(1)
                 Text('打开')
                   .fontSize(12)
-                  .fontColor(Th.c.brand)
+                  .fontColor(this.tc(Th.c.brand))
               }
               .padding(10)
-              .backgroundColor(Th.c.l1)
+              .backgroundColor(this.tc(Th.c.l1))
               .borderRadius(10)
               .width('100%')
               .onClick(() => this.open(d.path))
@@ -83,10 +89,10 @@ export struct FilesPage {
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                   Text('预览')
                     .fontSize(12)
-                    .fontColor(Th.c.brand)
+                    .fontColor(this.tc(Th.c.brand))
                 }
                 .padding(10)
-                .backgroundColor(Th.c.l1)
+                .backgroundColor(this.tc(Th.c.l1))
                 .borderRadius(10)
                 .width('100%')
                 .onClick(() => this.read(f.path, f.name))
@@ -102,7 +108,7 @@ export struct FilesPage {
           if (this.loading) {
             MotionSpinner({ side: 28 })
           }
-          Text('输入绝对路径浏览(留空列盘符)').fontSize(12).fontColor(Th.c.text3)
+          Text('输入绝对路径浏览(留空列盘符)').fontSize(12).fontColor(this.tc(Th.c.text3))
           Row({ space: 8 }) {
             TextInput({ text: this.pathInput, placeholder: '例如 G:\\hmh-desktop' })
               .onChange((v: string) => {
@@ -119,16 +125,17 @@ export struct FilesPage {
       }
 
       if (this.errMsg !== '') {
-        Text(this.errMsg).fontSize(13).fontColor(Th.c.danger).width('100%')
+        Text(this.errMsg).fontSize(13).fontColor(this.tc(Th.c.danger)).width('100%')
       }
     }
+    .opacity(this.themeRev >= 0 ? 1 : 1)   // O2-e: 主题依赖(themeRev 变 → 重绘 Th.c.*)
     .padding(16)
     .width('100%')
     .height('100%')
   }
 
   @Builder
-  previewBox() {
+  previewBox(themeRev: number) {   // O2-e: 值参建立主题依赖(无参 @Builder 读 Th.c 不重绘)
     Column({ space: 6 }) {
       Row({ space: 8 }) {
         Text('📄 ' + (this.preview as FsReadResp).rel)
@@ -139,10 +146,10 @@ export struct FilesPage {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(`${(this.preview as FsReadResp).size} B`)
           .fontSize(11)
-          .fontColor(Th.c.text3)
+          .fontColor(this.tc(Th.c.text3))
         Text('关闭')
           .fontSize(12)
-          .fontColor(Th.c.danger)
+          .fontColor(this.tc(Th.c.danger))
           .onClick(() => {
             this.preview = null
           })
@@ -151,30 +158,30 @@ export struct FilesPage {
       if ((this.preview as FsReadResp).binary) {
         Text('(二进制文件,不预览)')
           .fontSize(13)
-          .fontColor(Th.c.text3)
+          .fontColor(this.tc(Th.c.text3))
           .width('100%')
       } else {
         Scroll() {
           Text((this.preview as FsReadResp).text !== undefined ? (this.preview as FsReadResp).text as string : '(空文件)')
             .fontSize(12)
-            .fontFamily('monospace')
+            .fontFamily(FontStack.mono)
             .width('100%')
             .alignSelf(ItemAlign.Start)
         }
         .constraintSize({ maxHeight: 260 })
         .width('100%')
-        .backgroundColor(Th.c.l2)
+        .backgroundColor(this.tc(Th.c.l2))
         .borderRadius(8)
       }
       if ((this.preview as FsReadResp).truncated === true) {
         Text('⚠ 超过 64KB 已截断,完整内容请在 PC 端查看')
           .fontSize(11)
-          .fontColor(Th.c.warn)
+          .fontColor(this.tc(Th.c.warn))
           .width('100%')
       }
     }
     .padding(10)
-    .backgroundColor(Th.c.l2)
+    .backgroundColor(this.tc(Th.c.l2))
     .borderRadius(10)
     .width('100%')
   }

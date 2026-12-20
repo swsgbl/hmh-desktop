@@ -1,0 +1,64 @@
+FIX-41 描边 / 投影 像素对账表(2026-12-07;浅色 · 中文 · 演示态 1160x696;Windows 分支 ui/apple-design 源码只读 + 基准图 evidence/parity/<界面>-light-windows.png;深开鸿 = 本棒新截图同位置)
+格式: 文件:行 | 界面 / 元素 | Windows 像素(图名 / 源码, x, y, 色值) | 改前深开鸿 | 改后深开鸿 | 处理
+令牌: Theme.ets stroke = 控件描边 12% 黑叠白卡的不透明等效色(浅 #E0E0E0 / 深 #4E4E4E);hairline = 分隔线(浅 #EBEBEB / 深 #3F3F41);glassStroke = 玻璃浮层 0.5px 描边(浅 #1a000000 / 深 #1affffff)
+像素差 = 同位置 RGB 三通道最大差;验收 ≤6(深色 ≤8)
+提交: B.1 385134a · B.2 ab09e7a · C 6094c7c + 8e5ee44 · D a7bea5e · A 证据 a516bc9 / e8516b4 / 6d9a830 / 5ea4c83 / b6a5828 / a6a7fa6 / 8e5ee44 / 5ac2ca0
+
+== b1. shadow-sm 浅色曲线(Th.shadow('sm') = Theme.ets:197 ShadowTok.lightSm;影响 Composer.ets:349 / FilesPane.ets:294 / :335) ==
+theme/Theme.ets:197 | sm 曲线 白卡上的按钮底边 y+1 | app.css shadow-sm = 0 0 0 0.5px 10% + 0 1px 2px 6%;files-light-windows.png 弹出钮 y162 #E8E8E8 | y+1 #F8F8F8(radius 1 / 6% 黑,差 16,几乎没画) | y+1 #E3E3E3(差 5) | 改了(radius 1 / offsetY 1 / 14% 黑 #24000000)
+theme/Theme.ets:197 | sm 曲线 白卡上的按钮底边 y+2 | 同上 y163 #FBFBFB | y+2 #F7F7F7 | y+2 #F9F9F9(差 2) | 改了
+theme/Theme.ets:197 | sm 曲线 深色档 | 无 Windows 基准 | 不动 | 不动 | 不动(任务书:深色曲线不动)
+备注 b1: 试过的档 radius 0 = 阴影完全不画(#FFFFFF);20% = #D7D7D7(过 16);单层 Blur 模拟双层 CSS 的权衡,y+2 在 20% 档比 Windows 偏暗 ~10 级,14% 档可接受。
+
+== b2. 补 shadow-sm(Windows 有、深开鸿缺) ==
+components/GroupCell.ets:48 | 变更 / 证据 / 日志 / 远程 / 仓库 分组卡(.dock-cell) | panels.css L22 .dock-cell = shadow-sm;#F2F2F7 面板上的卡片底边 #DCDCE0 | 无投影(卡下 y=322 #F6F5FA) | y=322 #F6F5FA(≤2 级,不可见) | ⚠️ 平台约束:代码已补,容器节点 Blur 投影在 KaihongOS 几乎不画
+components/GroupCell.ets:228 | 占位卡(PlaceholderCell) | 同上 | 无投影 | 同上(≤2 级) | ⚠️ 平台约束(同上)
+components/GroupCell.ets:296 | 日志卡(LogsCell) | panels.css .logs-list = shadow-sm | 无投影 | 同上(≤2 级) | ⚠️ 平台约束(同上)
+pages/SettingsPage.ets:693 / 710 / 824 / 859 / 895 / 914 / 940 / 984 | 设置页 8 张分组卡(.settings-cell) | panels.css L88 .settings-cell = shadow-sm;#F2F2F7 面板上的卡片底边 #DCDCE0 | 写死 5% 黑(写死 offsetY 1);卡底 y=319 #F2F2F2 | y=319 #F2F2F2(对 #F3F2F7 暗 2;Windows #DCDCE0) | ⚠️ 平台约束:已统一走 Th.shadow('sm'),容器 Blur 投影 ≤2 级
+pages/SettingsPage.ets:439 | 设置页默认按钮(.btn smBtn) | app.css L63 .btn = shadow-sm;白卡上的按钮底边 #E8E8E8 | 写死 5% 黑:白底上 y+1 #E7E7E7(差 1) | y+2 #FBFBFD | 改了(走 Th.shadow('sm'));按钮节点能画出投影,y+1 已对
+pages/SettingsPage.ets:439 | primary / ghost / danger 钮 | app.css .btn.primary / .ghost / .danger = box-shadow: none | 无投影 | 无投影(o.primary 透明) | 不动 ✓
+components/Composer.ets:349 | composer 卡(未聚焦) | Windows composer = shadow-sm | sm(6%) | sm(14%) | 改了(随 b1 token,未单独量)
+components/FilesPane.ets:294 / 335 | 文件页 弹出钮 / 浏览钮 | FIX-40 已加;Windows y162 #E8E8E8 / y163 #FBFBFB | y+1 #F8F8F8 / #F5F5F3 | y+1 #E3E3E3(差 5) | 改了(随 b1 token,同 b1 像素)
+
+== b3. shadow-sm 四周 0.5px 环线(登记,本棒不做) ==
+— | 卡片顶边 0.5px 环线 | Windows 卡片顶边 y=125 #E5E5E9(0 0 0 0.5px 10%) | 无 | 无 | 未做:ArkUI 没有现成画法(无 spread / 环绕投影),登记待方案
+
+== c. 描边补审(separatorOpaque #d2d2d7 → Th.c.stroke;0.5 宽未选中改 1) ==
+pages/Wizard.ets:492 | 向导 config(remote) 地址输入框 .text-field | app.css L133 .text-field = 1px solid 12% 黑,白底;等效 #E0E0E0 | 无描边(#F1F1F3,近不可见) | #DFDFDF(差 1) | 改了(6094c7c)
+pages/Wizard.ets:507 | 向导 config(remote) 令牌输入框 | 同上 | 无描边 | #DFDFDF(同控件) | 改了(6094c7c)
+pages/Wizard.ets:669 / 681 | 向导 select 选项卡 未选中(.wizard-opt) | wizard.css L50 .wizard-opt = inset 0 0 0 0.5px 12% 黑;按 token 等效 #E0E0E0 | 0.5 + #d2d2d7(顶边 y=378 #D8D7DF,偏暗 8) | 1 + stroke(y=378 #E1E0E6,差 1) | 改了(6094c7c)
+pages/Wizard.ets:715 / 734 | 向导 config(detect 选项 / 单选) 未选中(.wizard-radio) | wizard.css L55 .wizard-radio = inset 0 0 0 0.5px 12% 黑 | 0.5 + #d2d2d7(边框 #DDDCE1) | 1 + stroke(#E1E0E5,差 1) | 改了(6094c7c)
+pages/Wizard.ets:521 | 向导 顶部 0.5 宽线 | 0.5 + #d2d2d7 → hairline / stroke | #d2d2d7 | stroke | 改了(6094c7c)
+components/ApprovalCard.ets:95 | 审批卡 拒绝钮(.btn) | app.css L62 .btn = 1px solid 12% 黑 → #E0E0E0 | #d2d2d7 | #E0E0E0(按 token) | 改了(6094c7c);实拍 = 未验(见备注 c1)
+components/stream/ApprovalCardV7.ets:103 | 审批卡 V7 拒绝钮 | 同上 | #d2d2d7 | #E0E0E0(按 token) | 改了(6094c7c);实拍 = 未验(备注 c1)
+pages/Wizard.ets:813-851 | 向导 config(local) 4 个输入框(fName / fUrl / fModel / fKey) | wizard.css L86 .wizard-form input = 1px solid 12% 黑 | 无 .border()(顶边 y=352 #F1F1F3,不可见) | #DFDFDF(差 1) | 改了(8e5ee44;C 补审,与 L492/L507 同根因)
+备注 c1: 拒绝钮实拍未验 = 平台约束 —— 调试钩子 hmhApproval 在当前构建是死路径(全部 startSse 调用传 sessionId='' ,钩子要求非空);真实触发需内核 approval=ask(任务书禁令不许改)。代码已提交,按 token 对;样式参照 O3-10 成品图 v7-o3-10-approval-light.jpeg。
+
+== d. 写死色值 → 令牌 ==
+components/CmdkPanels.ets:288 | 命令面板玻璃层 0.5px 描边 | Windows 玻璃层 = --hmh-glass-highlight(内 1px 白),无独立 token | 写死 #1a000000 / #1affffff | Th.c.glassStroke = 同值 | 改了(a7bea5e;值不变,只令牌化)
+components/CmdkPanels.ets:385 | 快捷键面板 描边 | 同上 | 写死同值 | Th.c.glassStroke | 改了(a7bea5e)
+components/Toast.ets:229 | Toast 描边 | 同上 | 写死 | Th.c.glassStroke | 改了(a7bea5e;顺带修热切换不响应)
+components/Tooltip.ets:173 | Tooltip 描边 | 同上 | 写死 | Th.c.glassStroke | 改了(a7bea5e;顺带修热切换不响应)
+theme/Theme.ets:65 / 129 | separatorOpaque 定义 | — | #d2d2d7 / 深 #38383a | 定义保留,调用点 0 | ✓ git grep separatorOpaque 只剩 Theme.ets 定义
+
+== a. 证据归位(A 节,不改代码) ==
+evidence/parity/ohos-inspector-overview-light.json + inspector-overview-light-ohos.jpeg | 总览演示态 | — | FIX-40 拍成「空闲」/ demo-hello / 3 会话 | 「已完成」/ 4 会话;parity-diff 名称 0 / 已登记 2 | ✅ 归位(5ea4c83);zk-insp-bounds 14/15,唯一超差 = 会话 id 按钮宽(数据差)
+evidence/parity/ohos-inspector-remote-light.json + inspector-remote-light-ohos.jpeg | 远程页 | — | 旧图 | 重拍;已登记 11 不变 | ✅ 归位
+evidence/parity/settings-appearance-light-ohos.jpeg | 设置-外观 | — | FIX-40 错拍成文件页 | 真正外观页(跟随系统 / 浅色 / 深色 3 项,parity-diff 0 差异 / 已登记 1) | ✅ 归位(e8516b4)
+evidence/parity/settings-general/kernel/approval/providers/about-light-ohos.jpeg | 其余 5 张设置页 | — | 旧图 | 重拍(演示态 4 会话底图);parity-diff 0 差异,已登记 1/1/1/1/4 | ✅ 归位(a6a7fa6)
+evidence/parity/wizard-config/detect/select-light-ohos.jpeg + wizard-done-light-ohos.jpeg | 向导 4 页 | — | 旧图 | 重拍(select/detect a2aef1f;config 8e5ee44 缺失 0 / 多余 5 = placeholder 名 / 已登记 1;done 5ac2ca0 对 HEAD 2.06%) | ✅ 归位
+evidence/ohos/v7/v7-fix40-hairline-dark.jpeg | 深色总览 | — | 深色文件页 + 左上残影 | 深色总览;等 2s 两张逐像素差 0.000%,残影区 x809-882 y124-168 = 卡底 #2c2c2e(残影消失 = FIX-40 切深色后立即拍的瞬态,非缺陷) | ✅ 归位(a516bc9)
+evidence/ohos/v7/v7-fix41-files-dark.jpeg | 深色文件页 | — | 无 | 新拍(y133 工具条底线 / y160 行线 / y169 y196 按钮边可见) | ✅ 归位(a516bc9)
+evidence/ohos/v7/v7-fix5-logs-light.jpeg | 日志页(真实内核) | — | 旧图 | 重拍(真实内核发 2 条消息;行间线 y=227 #EAEAEA 差 19) | ✅ 归位(6d9a830)
+evidence/ohos/v7/v7-fix32-kernel-entry-form-light.jpeg | 内核入口表单 | — | 旧图 | 未重拍(不在 A.5 逐张比对清单;pixel 差未量) | 未验
+v7-fix40-hairline-dark 深色行间线 | 深色总览 x880-1000 行均值 | 目标 hairline #3F3F41 | y160 / y190 不比相邻行亮 ≥12 级(x=1000 列 y158-162 全 #2c2c2e) | 同左 | ✗ 量不到:设备 snapshot_display 只支持 .jpeg(不支持 png);深色 hairline #3F3F41 对卡底 #2c2c2e 只有 16 级对比,jpeg 量化把 1px 线压没;浅色同位 y160 = #E7E7E7 可见;疑真缺陷待查
+evidence/parity/main + 10 浮层(composer/model/more/palette/session/shortcuts/title/toast/workspace) | 其余成品图 | — | 旧图 | 全部重拍 KEEP 新(0.7%–5.2% = 演示态 4 会话底图数据 + B/C/D 改动);parity-bounds 全 PASS 超差 0 | ✅ 归位(b6a5828)
+wizard-welcome / wizard-install | — | — | 旧图 | 重拍差 0.299% / 0.285% < 0.3% 阈值 → 不重拍,旧图保留 | ✅ 判定保留
+检查器 diff/evidence/files/logs/remote/repos 页签 | — | — | HEAD 版(真实内核) | 重比 diff 0 差 / evidence 0.22% 仅页签高亮 / files 0.69% / logs 2.04% 全是数据 / remote+repos <0.03% → 保留 HEAD 版不重拍 | ✅ 判定保留(B.2 投影对检查器卡片无可见像素变化)
+
+== 备注 ==
+1. 平台约束(B.2):KaihongOS 容器节点(Column / Row)的 Blur 投影几乎不画。变更页卡片 x=1000 y=322 下方改前后都 #F6F5FA;试过 radius 1/14%、2/20%、4/15%、8/12%、10/18%、2/23%+offsetY4、clip 开关、opacity 开关、Column→Row,全部 ≤2 级;radius 12/40% 才有 6 行渐变但最暗处也只暗 2 级。按钮节点(Button)能画(b1 的 #E3E3E3 即证)。
+2. 平台约束(A.2):设备截图只有 jpeg(有损),深色 1px 发丝线(#3F3F41 对 #2c2c2e)被量化压没,量不到行间线;浅色同位置可见(#E7E7E7 对白)。
+3. 平台约束(C):审批卡拒绝钮无法实拍 —— hmhApproval 调试钩子在当前构建是死路径(全部 startSse 传 sessionId='' ,钩子要求非空);真实触发需内核 approval=ask(禁令)。
+4. A.5 口径:逐张用新截图与库里旧图比,像素差 > 0.3% 才重拍(json 一起)。wizard-welcome 0.299% / wizard-install 0.285% 低于阈值保留旧图;检查器 6 页签的重比差异全是数据或页签高亮,保留 HEAD 版(真实内核版更有价值)。
+5. 结构:parity-bounds 浮层 + 设置页全 PASS 超差 0(D-1 / 触点豁免);zk-insp-bounds overview 14/15(唯一超差 = 会话 id 按钮宽,数据差);全量单测 433/433(会话 5,只增不减);BUILD OK;secret-gate 退出码 0。

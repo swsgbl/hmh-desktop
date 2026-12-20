@@ -8,29 +8,63 @@
  * real 模式只跑只读子集(不动真实会话、不烧 token)。
  * 每步输出 `UIVERIFY PASS|FAIL name | detail`,结尾 SUMMARY,exit code。
  */
-import { app, type BrowserWindow } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { captureChromeSeries, fmtChromeSample, type ChromeSeries } from './chromecapture.ts';
+import { captureShowsWindow, chromeDeltas, judgeChrome, occludersOf, settle, windowsAbove, type ChromeMeasure, type ChromeVerdict, type Rgb } from './chrome-settle.ts';
+import { runW2Steps } from './uiverify-w2.ts';
+import { runW3Steps } from './uiverify-w3.ts';
+import { runWProv1Steps, runWProv1WizardStep } from './uiverify-wprov1.ts';
+import { runWFb1Steps } from './uiverify-wfb1.ts';
+import { runKeySetupSteps, runKeySetupWizardStep } from './uiverify-keysetup.ts';
+import { runNarrowSteps } from './uiverify-narrow.ts';
+import { runMainNarrowSteps } from './uiverify-main-narrow.ts';
+import { runApprovalSteps } from './uiverify-approval.ts';
+import { runParity } from './parity.ts';
+import { normalizeSidebar } from './uiverify-util.ts';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<void> {
+/** 审批卡「批准」钮:按文字找,不依赖按钮顺序(alert 式卡片是 bordered「拒绝」在前)。 */
+const APPROVE_BTN_JS = `[].slice.call(document.querySelectorAll('.approval-card button')).find(function(x){ var t=(x.textContent||'').trim(); return t.indexOf('批准')>=0 || t.indexOf('Approve')>=0; })`;
+
+/** 输入区「+」附件菜单(蓝本 §5.12):未开时点触发钮;菜单项按 aria-label 关键字找(原独立按钮的 aria-label 经菜单项保留)。 */
+const openComposerMenu = (): string => `(function(){ var add=document.querySelector('[data-testid="composer-add"]'); if (add && !add.disabled && !document.querySelector('[data-testid="composer-menu"]')) add.click(); })();`;
+const composerMenuItem = (kwZh: string, kwEn: string): string =>
+  `[].slice.call(document.querySelectorAll('[data-testid="composer-menu"] [role="menuitem"]')).find(function(x){ var a=x.getAttribute('aria-label')||''; return a.indexOf(${JSON.stringify(kwZh)})>=0 || a.indexOf(${JSON.stringify(kwEn)})>=0; })`;
+
+async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiVerifyHooks): Promise<void> {
   const shots = process.env.HMH_DESKTOP_UIVERIFY_SHOTS ?? join(app.getPath('temp'), 'hmh-uiverify');
   await mkdir(shots, { recursive: true }).catch(() => undefined);
-  const results: Array<[string, boolean, string]> = [];
+  /** 每步:[名字, 过没过, 明细, 环境类别('' = 正常计分)]。 */
+  const results: Array<[string, boolean, string, string]> = [];
   let shotIdx = 0;
 
-  const js = <T>(code: string): Promise<T> => win.webContents.executeJavaScript(code, true) as Promise<T>;
-  const step = async (name: string, fn: () => Promise<[boolean, string]>): Promise<void> => {
+  // 页面脚本抛错时带上出错的代码片段(Electron 只给一句"Script failed to execute",定位全靠它)
+  const js = <T>(code: string): Promise<T> =>
+    (win.webContents.executeJavaScript(code, true) as Promise<T>).catch((err: unknown) => {
+      throw new Error(`${String(err).slice(0, 90)} | code: ${code.replace(/\s+/g, ' ').slice(0, 220)}`);
+    });
+  /** 一步的结果:[过没过, 明细]。第三个元素是环境类别(仪器不稳 / 被某窗口挡住):量不到,不算产品的红,单列一行 ENV。 */
+  type StepResult = [boolean, string] | [boolean, string, string];
+  const step = async (name: string, fn: () => Promise<StepResult>): Promise<void> => {
+    let ok = false;
+    let detail = '';
+    let env = '';
     try {
-      const [ok, detail] = await fn();
-      results.push([name, ok, detail]);
+      const r = await fn();
+      [ok, detail] = r;
+      env = r.length === 3 ? r[2] : '';
     } catch (err) {
-      const detail = err instanceof Error && err.stack !== undefined ? err.stack : String(err);
-      results.push([name, false, detail.slice(0, 300)]);
+      detail = (err instanceof Error && err.stack !== undefined ? err.stack : String(err)).slice(0, 300);
     }
-    const last = results[results.length - 1]!;
-    console.log(`UIVERIFY ${last[1] ? 'PASS' : 'FAIL'} | ${last[0]} | ${last[2]}`);
+    // 失败步骤附上本步期间窗口失焦 / 页面转隐藏的时刻(通过的不附):共享桌面上别的窗口抢焦点或遮挡时,
+    // 依赖焦点的步骤(剪贴板写入)与依赖出帧的步骤(scroll 事件)会间歇失败——没有这条时间线就分不清外因与缺陷
+    const focusEvents = (await js(`(function(){ var l=window.__uvFocusLog; if (!l) return ''; window.__uvFocusLog=[]; return l.join(' '); })()`).catch(() => '')) as string;
+    if (!ok && focusEvents !== '') detail += ` ⟦步骤期间窗口失焦/可见性事件: ${focusEvents}⟧`;
+    results.push([name, ok, detail, env]);
+    console.log(env === '' ? `UIVERIFY ${ok ? 'PASS' : 'FAIL'} | ${name} | ${detail}` : `UIVERIFY ENV | ${name} | ${detail}`);
   };
   /** 轮询直到 predicateCode 返回 {ok:true,...} 或超时(返回最后的 detail)。 */
   const waitFor = async (label: string, predicateCode: string, timeoutMs: number): Promise<[boolean, string]> => {
@@ -63,18 +97,148 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       return 'OK';
     })()`);
 
+  /** 点图标页签(检查器 / 设置的页签无文字:按 data-tab 定位,与语言无关)。 */
+  const clickTab = (scope: string, tab: string): Promise<unknown> =>
+    js(`(function(){ var t=document.querySelector(${JSON.stringify(`${scope} [data-tab="${tab}"]`)}); if(t) t.click(); return !!t; })()`);
+
   /* ---- 启动等待:React 挂载 + host 绿点(real 的 hmharness 冷启动要编译
      整套 CLI 依赖,可到 30s+;不等绿点就开跑会全部超时误报) ---- */
   await waitFor('host ready', `var t=document.querySelector('.composer textarea'); return {ok: !!t, detail: t ? 'mounted' : 'no composer'};`, 20_000);
   await waitFor('host dot on', `var d=document.querySelector('.host-dot'); return {ok: !!d && d.classList.contains('on'), detail: d ? d.className : 'no dot'};`, mode === 'real' ? 60_000 : 20_000);
   await sleep(1_200); // 会话列表/顶栏数据落地
+  // 诊断(不计步):窗口失焦 / 页面转隐藏事件的时间线,由 step() 在每步结束时读取并清空(见 step() 内注释)
+  await js(`(function(){ window.__uvFocusLog=[]; ['blur','focus','visibilitychange'].forEach(function(t){ window.addEventListener(t, function(){ window.__uvFocusLog.push(t+'@'+Date.now()+(document.hasFocus()?'+focus':'-focus')+':'+document.visibilityState); }, false); }); return 'installed'; })()`).catch(() => undefined);
+  // 诊断行(不计步):本次起步时的主题偏好与系统配色——区分"默认"与"上次运行遗留的 localStorage 偏好"
+  console.log(`UIVERIFY-PREF hmh.theme=${JSON.stringify(await js(`localStorage.getItem('hmh.theme')`))} os-prefers-light=${String(await js(`window.matchMedia('(prefers-color-scheme: light)').matches`))} data-theme=${String(await js(`document.documentElement.dataset.theme`))}`);
+  // 诊断行(不计步):启动耗时 = 主进程起点 → 渲染进程导航起点 → 首次内容绘制(FCP)。AP-W6「冷启动 ≤ 5s」的实测口径:
+  // 量到首帧内容为止;系统文件缓存是否已热不在此列
+  {
+    const t = JSON.parse((await js(`(function(){ var n=performance, f=n.getEntriesByName('first-contentful-paint')[0]; return JSON.stringify({ nav: n.timeOrigin, fcp: f ? f.startTime : -1 }); })()`)) as string) as { nav: number; fcp: number };
+    const toNav = Math.round(t.nav - performance.timeOrigin);
+    console.log(`UIVERIFY-STARTUP main→nav=${toNav}ms nav→fcp=${Math.round(t.fcp)}ms total=${t.fcp < 0 ? 'n/a' : `${Math.round(toNav + t.fcp)}ms`}`);
+  }
 
-  /** 统一收尾:SUMMARY + 按失败数退出。 */
-  const finish = (): void => {
-    const failed = results.filter((r) => !r[1]).length;
-    console.log(`UIVERIFY SUMMARY pass=${results.length - failed}/${results.length} mode=${mode} shots=${shots}`);
+  /** 统一收尾:全量明细落盘(驱动器的 stdout 每行截到 300 字符,排障要看全文)+ SUMMARY + 按失败数退出。 */
+  const finish = async (): Promise<void> => {
+    // 环境类的那几步不计入通过数、也不计入总数(单列 env=),不影响退出码
+    const scored = results.filter((r) => r[3] === '');
+    const failed = scored.filter((r) => !r[1]).length;
+    const env = results.length - scored.length;
+    console.log(`UIVERIFY SUMMARY pass=${scored.length - failed}/${scored.length}${env > 0 ? ` env=${env}` : ''} mode=${mode} shots=${shots}`);
+    await writeFile(join(shots, 'uiverify-last.log'), `${new Date().toISOString()} UIVERIFY mode=${mode}\n${results.map(([n, ok, d, e]) => `UIVERIFY ${e !== '' ? 'ENV' : ok ? 'PASS' : 'FAIL'} | ${n} | ${d}`).join('\n')}\n`).catch(() => undefined);
+    await hooks.stopHost?.();
     app.exit(failed === 0 ? 0 : 1);
   };
+
+  /** 「原生窗口控制条 vs 工具栏」取色:连拍到读数稳定才取中间一帧;量不到的单列为环境(不算红);失焦再量一次。 */
+  async function chromeStep(): Promise<void> {
+    await step('窗口控制条:原生 overlay 底色与工具栏同色(主题 × 材质档;桌面级截图 ΔRGB≤8)', async () => {
+      const policy = hooks.chromeColor();
+      const want = (policy.tier === 'acrylic' ? '#00000000' : policy.dark ? '#29292b' : '#ebebf0').toLowerCase();
+      const policyOk = policy.color.toLowerCase() === want;
+      const css = (await js(`getComputedStyle(document.querySelector('.titlebar')).backgroundColor`)) as string;
+      const nums = (css.match(/\d+/g) ?? []).map(Number);
+      const cssOpaque = policy.tier !== 'off' || (nums.length === 3 || nums[3] === 255);
+      const cssNear = (rgb: Rgb): boolean => Math.abs(rgb.r - (nums[0] ?? -1)) <= 2 && Math.abs(rgb.g - (nums[1] ?? -1)) <= 2 && Math.abs(rgb.b - (nums[2] ?? -1)) <= 2;
+      const handle = win.getNativeWindowHandle();
+      const ownHwnd = handle.length >= 8 ? handle.readBigUInt64LE(0).toString() : String(handle.readUInt32LE(0));
+      const measure = async (): Promise<ChromeMeasure> => {
+        let series: ChromeSeries;
+        try {
+          series = await captureChromeSeries(win, join(shots, `${mode}-chrome-strip.png`));
+        } catch (err) {
+          return { kind: 'fail', detail: `desktop capture failed: ${String(err).slice(0, 140)}` };
+        }
+        const above = series.above === null ? null : windowsAbove(series.above, ownHwnd, process.pid);
+        const blockers = occludersOf(above ?? [], series.patches);
+        const sight = above === null ? 'occlusion=unknown' : blockers.length > 0 ? 'occlusion=blocked' : 'occlusion=clear';
+        // 控制台每行只留 300 字符:逐帧只报两个差值;不稳的那一组把全文读数列出来
+        const perFrame = series.frames.map((f) => { const d = chromeDeltas(f.sample); return `${d.deltaStrip.toFixed(1)}/${d.deltaGap.toFixed(1)}`; }).join(' ');
+        const head = `overlay=${policy.color} tier=${policy.tier} dark=${policy.dark} toolbar-css=${css} fresh-frame=${series.fresh} ${sight} frames=${series.frames.length} Δ=[${perFrame}]`;
+        // 整张截图只有寥寥几种颜色 = 截到的不是本窗口(被压住了)。三块同色看着像通过,所以这一条排在最前面
+        const blank = series.frames.length > 0 && series.frames.every((f) => !captureShowsWindow(f.sample.colors));
+        if (blank) return { kind: 'occluded', detail: `${head} capture=not-our-window(colours=${series.frames.map((f) => f.sample.colors).join(',')}) windows=${JSON.stringify(blockers)}` };
+        const settled = settle(series.frames.map((f) => f.sample));
+        if (settled.kind === 'unstable') return { kind: 'unstable', detail: `${head} readings=[${series.frames.map((f) => fmtChromeSample(f.sample)).join(' ; ')}]` };
+        if (blockers.length > 0) return { kind: 'occluded', detail: `${head} windows=${JSON.stringify(blockers)}` };
+        const colors = series.frames[settled.frames - 2]?.sample.colors ?? 0;
+        const sample = { ...settled.reading, ...chromeDeltas(settled.reading), colors };
+        const constOk = policy.tier !== 'off' || (cssNear(sample.toolbar) && cssNear(sample.strip));
+        const ok = policyOk && cssOpaque && constOk && series.fresh && sample.deltaStrip <= 8 && sample.deltaGap <= 8;
+        return { kind: ok ? 'pass' : 'fail', detail: `${head} ${fmtChromeSample(sample)}` };
+      };
+      const focusedAtStart = win.isFocused();
+      const measureWithRetry = async (): Promise<ChromeVerdict> => {
+        let blurred = !focusedAtStart;
+        const onBlur = (): void => { blurred = true; };
+        win.on('blur', onBlur);
+        try {
+          const first = judgeChrome(await measure(), 1, blurred);
+          if (first.kind !== 'env' || !first.retry) return first;
+          win.focus();
+          const back = await waitFor('window active', `return {ok: document.documentElement.dataset.windowActive === 'true', detail: 'active='+document.documentElement.dataset.windowActive};`, 5_000);
+          const second = judgeChrome(await measure(), 2, blurred || !back[0] || !win.isFocused());
+          return { ...second, detail: `${first.detail} ⟶ ${back[0] ? '' : '焦点没拿回来; '}${second.detail}` };
+        } finally {
+          win.off('blur', onBlur);
+        }
+      };
+      const verdict = await measureWithRetry();
+      const focus = `focus-at-start=${focusedAtStart ? 'on' : 'off'}`;
+      if (verdict.kind === 'env') return [true, `${focus} ${verdict.detail}`, verdict.env];
+      return [verdict.kind === 'pass', `${focus} ${verdict.detail}`];
+    });
+  }
+
+  /** 迭代用:HMH_DESKTOP_UIVERIFY_SECTION=w2|w3|wprov1|wfb1|keysetup|narrow1|main-narrow|parity 只跑对应棒次的步骤(完整验收不带该变量,步数只增不减)。 */
+  const sectionCtx = { win, js, step, waitFor, shot, typeInto, clickTab, sleep, fakeEmit: hooks.fakeEmit, fakeRequest: hooks.fakeRequest, keySetupStubs: hooks.stubKeySetup };
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'w2') {
+    await runW2Steps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'w3') {
+    await runW3Steps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'wprov1') {
+    if (process.env.HMH_DESKTOP_UIVERIFY_WIZARD === 'fake') await runWProv1WizardStep(sectionCtx);
+    await runWProv1Steps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'wfb1') {
+    await runWFb1Steps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'keysetup') {
+    if (process.env.HMH_DESKTOP_UIVERIFY_WIZARD === 'fake') await runKeySetupWizardStep(sectionCtx);
+    await runKeySetupSteps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'narrow1') {
+    await runNarrowSteps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'main-narrow') {
+    await runMainNarrowSteps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'approval') {
+    await runApprovalSteps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'parity') {
+    await runParity(sectionCtx);
+    await finish();
+    return;
+  }
 
   /* ========== 专用:真实更新全流程验收(任务 13-C;驱动器 --update-real)
      前置 env:HMH_DESKTOP_UPDATE_FORCE_TAG 非空(强制视为有更新,当前 0.2.9
@@ -106,7 +270,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       return [p.ta && p.sb, `composer 可用=${p.ta} 侧栏正常=${p.sb}`];
     });
     await shot('final');
-    finish();
+    await finish();
     return;
   }
 
@@ -117,7 +281,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
      仓库面板与 host 无耦合。 */
   if (process.env.HMH_DESKTOP_UIVERIFY_FORGE === 'real') {
     await step('仓库(真实):双平台登录卡 —— gh=swsgbl / ag=hongfu', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='仓库'||x.textContent==='Repos';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="repos"]'); if(t) t.click(); })()`);
       return waitFor('both logged in', `var gh=document.querySelector('[data-testid="forge-host-github"]');
         var ag=document.querySelector('[data-testid="forge-host-atomgit"]');
         var ghOk = !!gh && gh.textContent.indexOf('swsgbl')>=0;
@@ -143,9 +307,18 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         return {ok: rows.length>=1 && hit, detail: 'releases='+rows.length+(hit?' 含v0.2.10':' 无v0.2.10;首行='+(rows[0]?rows[0].textContent.replace(/\\s+/g,' ').slice(0,50):'none'))};`, 45_000);
     });
     await shot('forge-real-releases');
-    finish();
+    await finish();
     return;
   }
+
+  /* ========== 起点归一:多数步骤以"侧栏在"为前提。被中断的验收运行、取证流程(结构导出 / 图库)
+     都可能把本地偏好留成"收起";不归一的话「布局」「会话列表」「窄窗抽屉」等步会连带失败。 ========== */
+  await step('起点归一:侧栏偏好为展开(被中断的运行或取证流程可能留下"收起")', async () => {
+    const r = await normalizeSidebar(sectionCtx);
+    if (!r[0] || r[1] === '已展开') return r;
+    await sleep(400);
+    return r;
+  });
 
   /* ========== 通用:布局几何(用户报障的直接断言) ========== */
   await step('布局:标题栏+三栏+composer 在视口内(输入框可见)', async () => {
@@ -155,7 +328,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       var missing = [!tb && 'titlebar', !shell && 'shell', !sb && 'sidebar', !ws && 'workspace', !ta && 'textarea'].filter(Boolean).join(',');
       if (missing !== '') return JSON.stringify({ok:false, detail:'missing:'+missing});
       var r = ta.getBoundingClientRect(), vh = window.innerHeight, vw = window.innerWidth;
-      var hint = q('.empty-hint.big'); var hr = hint ? hint.getBoundingClientRect() : null;
+      var hint = q('.stream-empty'); var hr = hint ? hint.getBoundingClientRect() : null;
       return JSON.stringify({ ok: r.height > 30 && r.bottom <= vh && r.width > 100 && hr !== null && hr.top >= 0 && hr.bottom <= vh,
         detail: 'textarea y='+Math.round(r.y)+' h='+Math.round(r.height)+' bottom='+Math.round(r.bottom)+' vh='+vh+(hr ? ' hint y='+Math.round(hr.y) : ' no-hint') });
     })()`)) as string;
@@ -174,6 +347,12 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         await shot('wizard-welcome');
         return w;
       });
+      /* ========== fake(向导构造,WPROV1):全新环境里在向导保存第一个 Provider → 自动选用 → 顶栏可点。
+         必须在这里跑:向导的检测 / 安装只有在本变体下才是模拟的(不带 --wizard 时走真实检测与真实安装)。
+         步骤结束时把 fake host 恢复成默认的两个 Provider 并重载页面,向导重新弹回欢迎页,后面的向导步照旧。 ========== */
+      await runWProv1WizardStep(sectionCtx);
+      /* ========== fake(向导构造,KEYSETUP):配置页上的「选服务商 → 粘贴密钥 → 保存」(步骤体在 uiverify-keysetup.ts) ========== */
+      await runKeySetupWizardStep(sectionCtx);
       await step('向导:开始配置→检测(伪造未装)→未装即自动安装页(说明横幅+切换链接)', async () => {
         await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.wizard-overlay button')).find(function(x){return x.textContent.trim()==='开始配置';}); if(b) b.click(); })()`);
         const w = await waitFor('auto install page', `var p=document.querySelector('.wizard-card.wizard-page-install');
@@ -231,7 +410,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       await sleep(200);
       await js(`(function(){
         var btns = [].slice.call(document.querySelectorAll('.composer button'));
-        var b = btns.find(function(x){ return x.textContent.trim() === '发送'; });
+        var b = btns.find(function(x){ return x.textContent.trim() === '发送' || (x.getAttribute('aria-label')||'') === '发送'; });
         if (b) b.click();
       })()`);
       return waitFor('exactly one user turn', `var ts=[].slice.call(document.querySelectorAll('.turn.user')).filter(function(x){ return x.textContent.indexOf('验收任务') >= 0; });
@@ -250,7 +429,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
     await step('审批:approval 卡出现(等待人工批准)', async () => {
       await shot('approval-pending');
       return waitFor('approval card', `var a=document.querySelector('.approval-card');
-        return {ok: !!a && a.textContent.indexOf('需要审批') >= 0, detail: a ? a.textContent.replace(/\\s+/g,' ').slice(0, 60) : 'no approval card'};`, 8_000);
+        return {ok: !!a && a.textContent.indexOf('需要批准') >= 0, detail: a ? a.textContent.replace(/\\s+/g,' ').slice(0, 60) : 'no approval card'};`, 8_000);
     });
     await step('审批:点批准 → 任务继续到交付物+汇总', async () => {
       await js(`(function(){
@@ -274,13 +453,13 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
 
     /* ========== fake:五页签 ========== */
     await step('Dock:Overview 数据行', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='Overview';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="overview"]'); if(t) t.click(); })()`);
       return waitFor('overview rows', `var rows=[].slice.call(document.querySelectorAll('.dock-row'));
         var ver = rows.find(function(r){ return r.textContent.indexOf('runtime 版本')>=0; });
         return {ok: rows.length >= 5 && !!ver, detail: 'rows='+rows.length+(ver?' ver='+ver.textContent.replace(/\\s+/g,' ').slice(0,40):'')};`, 6_000);
     });
     await step('Dock:Files 浏览+文件预览', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='文件'||x.textContent==='Files';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="files"]'); if(t) t.click(); })()`);
       const w = await waitFor('fs rows', `var rows=document.querySelectorAll('.fs-row').length;
         return {ok: rows >= 1, detail: 'rows='+rows};`, 6_000);
       if (!w[0]) return w;
@@ -294,18 +473,18 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         return {ok: !!p && p.textContent.indexOf('demo workspace') >= 0, detail: p ? p.textContent.replace(/\\s+/g,' ').slice(0,40) : 'no preview'};`, 6_000);
     });
     await step('Dock:Diff 变更行', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='变更'||x.textContent==='Diff';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="diff"]'); if(t) t.click(); })()`);
       return waitFor('diff rows', `var rows=document.querySelectorAll('.diff-row').length;
         return {ok: rows >= 1, detail: 'diff rows='+rows};`, 6_000);
     });
     await step('Dock:Evidence 认知数据', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='证据'||x.textContent==='Evidence';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="evidence"]'); if(t) t.click(); })()`);
       return waitFor('evidence rows', `var rows=[].slice.call(document.querySelectorAll('.dock-row'));
         var mem = rows.find(function(r){ return r.textContent.indexOf('记忆层')>=0 || r.textContent.indexOf('Memory layers')>=0; });
         return {ok: !!mem && mem.textContent.indexOf('3') >= 0, detail: mem ? mem.textContent.replace(/\\s+/g,' ') : 'no memory row'};`, 6_000);
     });
     await step('Dock:Logs 面板(空态提示)', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='日志'||x.textContent==='Logs';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="logs"]'); if(t) t.click(); })()`);
       const w = await waitFor('logs pane', `var l=document.querySelector('.logs-list');
         return {ok: !!l, detail: l ? ('rows='+l.querySelectorAll('.log-row').length) : 'no logs list'};`, 5_000);
       return w;
@@ -313,7 +492,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
 
     /* ========== fake:Dock:远程页签(手机远程控制面板+开机自启行) ========== */
     await step('Dock:远程页签(手机远程控制面板)', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='远程'||x.textContent==='Remote';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="remote"]'); if(t) t.click(); })()`);
       return waitFor('remote pane', `var p=document.querySelector('.dock-body');
         var t = p ? p.textContent : '';
         var okT = t.indexOf('手机远程控制')>=0 || t.indexOf('Phone remote')>=0;
@@ -325,7 +504,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
        fixture = github 已登录(swsgbl) + atomgit 未装 → 一个 fixture 覆盖
        「登录卡」与「无 CLI 指引态」两个验收场景;写操作只到确认卡,不真发) ========== */
     await step('仓库:双平台状态卡(GitHub 已登录 swsgbl;AtomGit 未装 → 一行安装指引,无自动安装)', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='仓库'||x.textContent==='Repos';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="repos"]'); if(t) t.click(); })()`);
       return waitFor('forge host cards', `var pane=document.querySelector('[data-testid="forge-pane"]');
         if(!pane) return {ok:false, detail:'no pane'};
         var gh=document.querySelector('[data-testid="forge-host-github"]');
@@ -378,7 +557,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         var submit = f ? [].slice.call(f.querySelectorAll('button')).pop() : null;
         return {ok: !!f && !!submit && submit.disabled===true, detail: f ? '表单出现,空 tag 时提交禁用' : 'no form'};`, 5_000);
       if (!w2[0]) return w2;
-      await js(`(function(){ var f=document.querySelector('[data-testid="forge-form"]'); var x=[].slice.call(f.querySelectorAll('button')).find(function(b){return b.textContent==='✕';}); if(x) x.click(); })()`);
+      await js(`(function(){ var f=document.querySelector('[data-testid="forge-form"]'); var x=f?f.querySelector('.forge-form-head button'):null; if(x) x.click(); })()`);
       return waitFor('form closed', `return {ok: !document.querySelector('[data-testid="forge-form"]'), detail:'closed'};`, 5_000);
     });
 
@@ -394,42 +573,57 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       return [w[0] && after === before, `${w[1]}; 恢复后 ${after}===${before}`];
     });
 
-    /* ========== fake:Ctrl+K 命令面板 ========== */
+    /* ========== fake:Ctrl+K 命令面板(Spotlight 式:搜索框 + 分组结果;蓝本 §5.13) ========== */
     await step('Ctrl+K 命令面板:打开并执行命令', async () => {
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'k', ctrlKey:true, bubbles:true}))`);
-      const w = await waitFor('cmdk open', `var c=document.querySelector('.cmdk');
-        return {ok: !!c, detail: c ? 'open' : 'not open'};`, 5_000);
+      const w = await waitFor('cmdk open', `var c=document.querySelector('[data-testid="cmdk-overlay"] .cmdk');
+        var input=c?c.querySelector('.cmdk-search input'):null;
+        var focused = !!input && document.activeElement === input;
+        return {ok: !!c && !!input && focused, detail: c ? (input ? (focused ? 'open+search focused' : 'open+search unfocused') : 'open,no-search') : 'not open'};`, 5_000);
       if (!w[0]) return w;
-      await js(`(function(){ var it=[].slice.call(document.querySelectorAll('.cmdk-item')).find(function(x){return x.textContent.indexOf('文件')>=0 || x.textContent.indexOf('Files')>=0;}); if(it) it.click(); })()`);
-      return waitFor('tab switched', `var t=document.querySelector('.dock-tab.active');
-        return {ok: !!t && (t.textContent==='文件'||t.textContent==='Files'), detail: 'active='+(t?t.textContent:'none')};`, 5_000);
+      await js(`(function(){ var it=document.querySelector('[data-testid="cmdk-item"][data-command="tab:files"]'); if(it) it.click(); })()`);
+      return waitFor('tab switched', `var t=document.querySelector('.dock-tab[data-tab="files"]');
+        return {ok: !!t && t.getAttribute('aria-selected')==='true' && !document.querySelector('[data-testid="cmdk-overlay"]'), detail: 'files-selected='+(t?t.getAttribute('aria-selected'):'none')};`, 5_000);
     });
 
-    /* ========== fake:设置面板 ========== */
-    await step('设置(Ctrl+Shift+P):Provider 表单可见,Esc 关闭', async () => {
+    /* ========== fake:设置面板(窗内浮层 + 图标页签;Ctrl+Shift+P 与 Ctrl+, 同效) ========== */
+    await step('设置(Ctrl+Shift+P):面板打开,「模型服务」页签下已有服务商时「添加模型服务」收成一个按钮,点开是 Provider 表单(9 个服务商 chips、密码框),Esc 关闭', async () => {
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'p', ctrlKey:true, shiftKey:true, bubbles:true}))`);
-      const w = await waitFor('settings open', `var s=document.querySelector('.cmdk.settings');
-        return {ok: !!s && !!s.querySelector('.provider-form'), detail: s ? 'open+form' : 'not open'};`, 5_000);
+      const w = await waitFor('settings open', `var s=document.querySelector('[data-testid="settings-panel"]');
+        return {ok: !!s && s.querySelectorAll('[role="tab"]').length >= 5, detail: s ? ('open tabs='+s.querySelectorAll('[role="tab"]').length) : 'not open'};`, 5_000);
       if (!w[0]) return w;
+      await clickTab('[data-testid="settings-panel"]', 'providers');
+      // KEY1:已有服务商时表单默认折叠成一个按钮
+      const folded = await waitFor('add button', `var s=document.querySelector('[data-testid="settings-panel"]'); var b=s?s.querySelector('[data-testid="provider-add"]'):null;
+        return {ok: !!b && b.textContent.trim() === '添加模型服务' && !s.querySelector('[data-testid="provider-setup"]'), detail: b ? ('button='+b.textContent.trim()) : 'no add button'};`, 5_000);
+      if (!folded[0]) return folded;
+      await js(`(function(){ var b=document.querySelector('[data-testid="provider-add"]'); if(b) b.click(); })()`);
+      const form = await waitFor('provider form', `var s=document.querySelector('[data-testid="settings-panel"]'); var f=s?s.querySelector('[data-testid="provider-setup"]'):null;
+        if(!f) return {ok:false, detail:'no form'};
+        var chips=f.querySelectorAll('[role="radiogroup"] [role="radio"]').length, key=f.querySelector('[data-testid="provider-api-key"]');
+        return {ok: chips === 9 && !!key && key.type === 'password' && !s.querySelector('[data-testid="provider-add"]'), detail: 'chips='+chips+' keyType='+(key?key.type:'none')};`, 5_000);
+      if (!form[0]) return form;
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
-      return waitFor('settings closed', `return {ok: !document.querySelector('.cmdk-overlay'), detail: 'closed'};`, 5_000);
+      return waitFor('settings closed', `return {ok: !document.querySelector('[data-testid="settings-panel"]'), detail: 'closed'};`, 5_000);
     });
 
-    /* ========== fake:i18n 语言切换 ========== */
+    /* ========== fake:i18n 语言切换(设置 › 通用 › 语言分段) ========== */
     await step('语言切换:中文 → English → 恢复中文', async () => {
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'p', ctrlKey:true, shiftKey:true, bubbles:true}))`);
-      const w = await waitFor('settings open', `var s=document.querySelector('.cmdk.settings');
+      const w = await waitFor('settings open', `var s=document.querySelector('[data-testid="settings-panel"]');
         return {ok: !!s, detail: s ? 'open' : 'not open'};`, 5_000);
       if (!w[0]) return w;
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.cmdk.settings button')).find(function(x){return x.textContent.trim()==='English';}); if(b) b.click(); })()`);
-      const en = await waitFor('english shown', `var b=document.querySelector('.sidebar-head .btn.primary');
-        return {ok: !!b && b.textContent === '+ New Session', detail: 'btn='+(b?b.textContent:'none')};`, 5_000);
+      await clickTab('[data-testid="settings-panel"]', 'general');
+      const pick = (label: string): Promise<unknown> => js(`(function(){ var b=[].slice.call(document.querySelectorAll('[data-testid="set-language"] button')).find(function(x){return x.textContent.trim()===${JSON.stringify(label)};}); if(b) b.click(); return !!b; })()`);
+      const enPick = await pick('English');
+      const en = await waitFor('english shown', `var b=document.querySelector('.titlebar .new-session-group .new-session');
+        return {ok: !!b && b.textContent === 'New session', detail: 'btn='+(b?b.textContent:'none')};`, 5_000);
       await shot('english');
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.cmdk.settings button')).find(function(x){return x.textContent.trim()==='中文';}); if(b) b.click(); })()`);
-      const zh = await waitFor('chinese back', `var b=document.querySelector('.sidebar-head .btn.primary');
-        return {ok: !!b && b.textContent === '+ 新建会话', detail: 'btn='+(b?b.textContent:'none')};`, 5_000);
+      const zhPick = await pick('中文');
+      const zh = await waitFor('chinese back', `var b=document.querySelector('.titlebar .new-session-group .new-session');
+        return {ok: !!b && b.textContent === '新建会话', detail: 'btn='+(b?b.textContent:'none')};`, 5_000);
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
-      return [en[0] && zh[0], `en: ${en[1]}; zh: ${zh[1]}`];
+      return [enPick !== false && zhPick !== false && en[0] && zh[0], `en: ${en[1]}; zh: ${zh[1]}`];
     });
 
     /* ========== fake:工作区管理(左栏栏位 + 菜单 + 新建会话选工作区) ========== */
@@ -440,17 +634,19 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
     });
     await step('工作区:菜单弹出,列表+当前高亮+添加入口;在指定工作区新建会话', async () => {
       await js(`(function(){ var b=document.querySelector('.workspace-bar'); if(b) b.click(); })()`);
-      const w = await waitFor('ws menu', `var m=document.querySelector('.ws-menu');
-        var items = m ? m.querySelectorAll('.ws-menu-item').length : 0;
-        var cur = m ? m.querySelectorAll('.ws-menu-item.current').length : 0;
-        var add = m ? (m.textContent.indexOf('添加工作区')>=0 || m.textContent.indexOf('Add workspace')>=0) : false;
-        return {ok: items >= 1 && cur >= 1 && add, detail: 'items='+items+' current='+cur+' add='+add};`, 6_000);
+      // 自绘菜单(ui/Menu):条目 = .menu-item;当前工作区 = 带勾(.menu-check 内有图标)
+      const w = await waitFor('ws menu', `var m=document.querySelector('[data-testid="ws-menu"]');
+        if(!m) return {ok:false, detail:'no menu'};
+        var items = m.querySelectorAll('.menu-item').length;
+        var cur = m.querySelectorAll('.menu-check svg').length;
+        var add = m.textContent.indexOf('添加工作区')>=0 || m.textContent.indexOf('Add workspace')>=0;
+        return {ok: items >= 2 && cur === 1 && add, detail: 'items='+items+' current='+cur+' add='+add};`, 6_000);
       if (!w[0]) return w;
       await shot('ws-menu');
       // 点第一个工作区项 = 在该工作区新建会话(菜单关闭、composer 可用)
-      await js(`(function(){ var it=document.querySelector('.ws-menu-item'); if(it) it.click(); })()`);
+      await js(`(function(){ var it=document.querySelector('[data-testid="ws-menu"] .menu-item'); if(it) it.click(); })()`);
       const closed = await waitFor('menu closed + session active', `var ta=document.querySelector('.composer textarea');
-        return {ok: !document.querySelector('.ws-menu') && !!ta && ta.disabled === false, detail: 'menu='+(document.querySelector('.ws-menu')?'open':'closed')+' ta='+(ta?ta.disabled:'none')};`, 6_000);
+        return {ok: !document.querySelector('[data-testid="ws-menu"]') && !!ta && ta.disabled === false, detail: 'menu='+(document.querySelector('[data-testid="ws-menu"]')?'open':'closed')+' ta='+(ta?ta.disabled:'none')};`, 6_000);
       return [closed[0], `${w[1]}; ${closed[1]}`];
     });
 
@@ -478,91 +674,127 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
     /* ========== fake:快捷键帮助面板(Ctrl+/) ========== */
     await step('快捷键帮助:Ctrl+/ 打开,Esc 关闭', async () => {
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'/', ctrlKey:true, bubbles:true}))`);
-      const w = await waitFor('shortcuts open', `var s=document.querySelector('.cmdk');
+      const w = await waitFor('shortcuts open', `var s=document.querySelector('[data-testid="shortcuts-panel"]');
         var rows = s ? s.querySelectorAll('.shortcut-row').length : 0;
         return {ok: rows >= 5, detail: 'rows='+rows};`, 5_000);
       if (!w[0]) return w;
       await shot('shortcuts');
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
-      return waitFor('shortcuts closed', `return {ok: !document.querySelector('.cmdk-overlay'), detail: 'closed'};`, 5_000);
+      return waitFor('shortcuts closed', `return {ok: !document.querySelector('[data-testid="shortcuts-overlay"]'), detail: 'closed'};`, 5_000);
     });
 
     /* ========== fake:侧栏收缩 + 状态过滤 ========== */
     await step('侧栏收缩:⇤ 收起左栏,⇥ 展开恢复', async () => {
       // HIG P3 组2:⇤/⇥ Emoji 已换 SVG icon,按钮以 aria-label(含"侧栏")定位
-      const w = await waitFor('toggle btn', `var b=[].slice.call(document.querySelectorAll('.topbar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('侧栏')>=0;});
+      const w = await waitFor('toggle btn', `var b=[].slice.call(document.querySelectorAll('.titlebar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('侧栏')>=0;});
         return {ok: !!b, detail: 'btn='+(b?b.getAttribute('aria-label'):'none')};`, 5_000);
       if (!w[0]) return w;
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.topbar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('侧栏')>=0;}); if(b) b.click(); })()`);
-      const hidden = await waitFor('sidebar hidden', `var sb=document.querySelector('.sidebar');
+      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.titlebar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('侧栏')>=0;}); if(b) b.click(); })()`);
+      const hidden = await waitFor('sidebar hidden', `var sb=document.querySelector('.sidebar'), ws=document.querySelector('.workspace'), dk=document.querySelector('.dock');
         var gone = !sb || getComputedStyle(sb).display === 'none';
-        return {ok: gone, detail: 'display='+(sb?getComputedStyle(sb).display:'none')};`, 5_000);
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.topbar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('侧栏')>=0;}); if(b) b.click(); })()`);
+        // 收起后中栏必须占满、检查器仍在其右侧:侧栏脱格而列模板仍按三列排时,中栏会掉进宽 0 的第一格(界面塌陷)
+        var wr = ws ? ws.getBoundingClientRect() : null, dr = dk ? dk.getBoundingClientRect() : null;
+        var layoutOk = !!wr && wr.width > window.innerWidth * 0.5 && wr.left <= 1 && (!dr || (dr.left >= wr.right - 1 && dr.right <= window.innerWidth + 1));
+        return {ok: gone && layoutOk, detail: 'display='+(sb?getComputedStyle(sb).display:'none')+' wsLeft='+(wr?Math.round(wr.left):'none')+' wsW='+(wr?Math.round(wr.width):'none')+' dockLeft='+(dr?Math.round(dr.left):'none')};`, 5_000);
+      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.titlebar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('侧栏')>=0;}); if(b) b.click(); })()`);
       const shown = await waitFor('sidebar back', `var sb=document.querySelector('.sidebar');
         return {ok: !!sb && getComputedStyle(sb).display !== 'none', detail: 'display='+(sb?getComputedStyle(sb).display:'none')};`, 5_000);
       return [hidden[0] && shown[0], `hide: ${hidden[1]}; show: ${shown[1]}`];
     });
-    await step('状态过滤:下拉切换到"运行中"不崩溃并恢复', async () => {
-      const sel = await waitFor('filter select', `var s=document.querySelector('.status-filter');
-        return {ok: !!s && s.options.length >= 4, detail: 'options='+(s?s.options.length:0)};`, 5_000);
-      if (!sel[0]) return sel;
-      await js(`(function(){ var s=document.querySelector('.status-filter'); s.value='running'; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
-      await sleep(500);
+    /* ========== fake:状态过滤(弹出按钮 + 自绘菜单;蓝本 §5.3 替换原生 select) ==========
+       按序号选(0 全部 / 1 运行中 …),不依赖语言;选中后按钮的 accessible name 带当前档位。 */
+    await step('状态过滤:弹出按钮菜单切到"运行中"不崩溃并恢复(无原生 select)', async () => {
+      const btn = await waitFor('filter button', `var b=document.querySelector('[data-testid="status-filter"]');
+        return {ok: !!b && b.tagName === 'BUTTON', detail: b ? b.tagName : 'none'};`, 5_000);
+      if (!btn[0]) return btn;
+      const before = (await js(`document.querySelectorAll('.session-item').length`)) as number;
+      const pick = async (idx: number): Promise<[boolean, string]> => {
+        await js(`(function(){ var b=document.querySelector('[data-testid="status-filter"]'); if(b) b.click(); })()`);
+        const menu = await waitFor('filter menu', `var m=document.querySelector('[data-testid="status-filter-menu"]'); return {ok: !!m && m.querySelectorAll('.menu-item').length >= 4, detail: 'menu='+(m?'open':'none')};`, 3_000);
+        if (!menu[0]) return menu;
+        const clicked = (await js(`(function(){ var m=document.querySelector('[data-testid="status-filter-menu"]'); var it=m?m.querySelectorAll('.menu-item')[${idx}]:null; if(it){ window.__uvFilter=it.textContent.trim(); it.click(); } return !!it; })()`)) as boolean;
+        if (!clicked) return [false, `item ${idx} missing`];
+        return waitFor(`filter #${idx} applied`, `var b=document.querySelector('[data-testid="status-filter"]'); var a=(b?b.getAttribute('aria-label'):'')||'';
+          return {ok: a.indexOf(window.__uvFilter) >= 0 && !document.querySelector('[data-testid="status-filter-menu"]'), detail: 'name='+a};`, 3_000);
+      };
+      const running = await pick(1);
       const r1 = (await js(`document.querySelectorAll('.session-item').length`)) as number;
-      await js(`(function(){ var s=document.querySelector('.status-filter'); s.value='all'; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
-      await sleep(500);
+      const all = await pick(0);
       const r2 = (await js(`document.querySelectorAll('.session-item').length`)) as number;
-      return [r2 >= r1 && r2 >= 1, `running=${r1} all=${r2}`];
+      return [running[0] && all[0] && r2 >= r1 && r2 >= 1, `running=${r1} all=${r2} (before=${before}); 运行中: ${running[1]}; 全部: ${all[1]}`];
     });
 
-    /* ========== fake:模型选择器(顶栏切换 chat 路由) ========== */
+    /* ========== fake:模型选择器(工具栏弹出按钮 → 自绘菜单;切换 chat 路由) ========== */
     await step('模型选择器:顶栏菜单列出 providers 并可切换', async () => {
-      const w = await waitFor('model button', `var b=document.querySelector('.topbar-model.as-button');
+      const w = await waitFor('model button', `var b=document.querySelector('[data-testid="model-picker"]');
         return {ok: !!b && b.disabled === false, detail: b ? b.textContent : 'none'};`, 6_000);
       if (!w[0]) return w;
-      await js(`(function(){ var b=document.querySelector('.topbar-model.as-button'); if(b) b.click(); })()`);
-      const m = await waitFor('model menu', `var m=document.querySelector('.model-menu');
-        var items = m ? m.querySelectorAll('.ws-menu-item').length : 0;
-        var cur = m ? m.querySelectorAll('.ws-menu-item.current').length : 0;
-        return {ok: items >= 2 && cur >= 1, detail: 'items='+items+' current='+cur};`, 5_000);
+      await js(`(function(){ var b=document.querySelector('[data-testid="model-picker"]'); if(b) b.click(); })()`);
+      const m = await waitFor('model menu', `var m=document.querySelector('[data-testid="model-menu"]');
+        var items = m ? m.querySelectorAll('.menu-item').length : 0;
+        var cur = m ? m.querySelectorAll('.menu-check svg').length : 0;
+        return {ok: items >= 2 && cur === 1, detail: 'items='+items+' current='+cur};`, 5_000);
       if (!m[0]) return m;
       await shot('model-menu');
       // 切到第二个 provider(fake: demo-vision/fake-m-vision)
-      await js(`(function(){ var its=[].slice.call(document.querySelectorAll('.model-menu .ws-menu-item')); var it=its[its.length-1]; if(it) it.click(); })()`);
-      return waitFor('model switched', `var b=document.querySelector('.topbar-model.as-button');
-        return {ok: !!b && b.textContent.indexOf('fake-m-vision') >= 0, detail: 'badge='+(b?b.textContent:'none')};`, 6_000);
+      await js(`(function(){ var its=[].slice.call(document.querySelectorAll('[data-testid="model-menu"] .menu-item')); var it=its[its.length-1]; if(it) it.click(); })()`);
+      return waitFor('model switched', `var b=document.querySelector('[data-testid="model-picker"]');
+        return {ok: !!b && b.textContent.indexOf('fake-m-vision') >= 0 && !document.querySelector('[data-testid="model-menu"]'), detail: 'badge='+(b?b.textContent:'none')};`, 6_000);
     });
 
-    /* ========== fake:主题(浅色生效→恢复深色) ========== */
-    await step('主题:设置切浅色生效,恢复深色', async () => {
+    /* ========== fake:主题(浅色生效 → 深色生效 → 还原本步开始前的偏好,不把深色留给下一次运行) ========== */
+    await step('主题:设置切浅色生效,切深色生效,末尾还原既有偏好', async () => {
+      const pick = (zh: string, en: string): Promise<unknown> =>
+        js(`(function(){ var b=[].slice.call(document.querySelectorAll('[data-testid="set-theme"] button')).find(function(x){var t=x.textContent.trim(); return t===${JSON.stringify(zh)}||t===${JSON.stringify(en)};}); if(b) b.click(); return !!b; })()`);
+      const pref0 = (await js(`localStorage.getItem('hmh.theme')`)) as string | null;
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'p', ctrlKey:true, shiftKey:true, bubbles:true}))`);
-      const w = await waitFor('settings open', `var s=document.querySelector('.cmdk.settings');
+      const w = await waitFor('settings open', `var s=document.querySelector('[data-testid="settings-panel"]');
         return {ok: !!s, detail: s ? 'open' : 'not open'};`, 5_000);
       if (!w[0]) return w;
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.cmdk.settings .seg button')).find(function(x){return x.textContent.trim()==='浅色'||x.textContent.trim()==='Light';}); if(b) b.click(); })()`);
+      // 外观在独立页签(W2 设置面板):先切到「外观」
+      await clickTab('[data-testid="settings-panel"]', 'appearance');
+      const pickedLight = await pick('浅色', 'Light');
       const light = await waitFor('light theme', `var dt=document.documentElement.dataset.theme;
-        var bg = getComputedStyle(document.body).backgroundColor;
+        var bg = getComputedStyle(document.querySelector('.workspace')).backgroundColor;
         var m = /\\d+/g; var nums=(bg.match(m)||['0','0','0']).map(Number);
         return {ok: dt==='light' && nums[0]>200 && nums[1]>200 && nums[2]>200, detail: 'theme='+dt+' bg='+bg};`, 5_000);
       await shot('light-theme');
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.cmdk.settings .seg button')).find(function(x){return x.textContent.trim()==='深色'||x.textContent.trim()==='Dark';}); if(b) b.click(); })()`);
+      const pickedDark = await pick('深色', 'Dark');
       const dark = await waitFor('dark back', `return {ok: document.documentElement.dataset.theme==='dark', detail: 'theme='+document.documentElement.dataset.theme};`, 5_000);
+      // 还原:本步开始前是 浅色/深色 就点回去;原本无偏好或"跟随系统"→ 清除,回到默认(跟随系统)
+      const restore = pref0 === 'light' ? await pick('浅色', 'Light') : pref0 === 'dark' ? await pick('深色', 'Dark') : await pick('跟随系统', 'System');
+      const restored = restore === true
+        ? await waitFor('preference restored', `var p=localStorage.getItem('hmh.theme'); return {ok: ${pref0 === null ? "p === 'system'" : `p === ${JSON.stringify(pref0)}`}, detail: 'pref='+p+' theme='+document.documentElement.dataset.theme};`, 5_000)
+        : (await js(`localStorage.removeItem('hmh.theme')`), await waitFor('preference cleared', `return {ok: localStorage.getItem('hmh.theme') === null, detail: 'pref cleared'};`, 5_000));
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
-      return [light[0] && dark[0], `light: ${light[1]}; dark: ${dark[1]}`];
+      return [pickedLight !== false && pickedDark !== false && light[0] && dark[0] && restored[0], `light: ${light[1]}; dark: ${dark[1]}; restore(→${pref0 ?? 'default'}): ${restored[1]}`];
     });
 
-    /* ========== fake:顶栏 中/EN 快捷切换(可发现性) ========== */
-    await step('顶栏快捷切换:中/EN 一键切换', async () => {
-      const w = await waitFor('lang seg', `var s=document.querySelector('.lang-seg');
-        return {ok: !!s && s.querySelectorAll('button').length === 2, detail: s ? 'present' : 'absent'};`, 5_000);
-      if (!w[0]) return w;
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.lang-seg button')).find(function(x){return x.textContent.trim()==='EN';}); if(b) b.click(); })()`);
-      const en = await waitFor('english', `var b=document.querySelector('.sidebar-head .btn.primary');
-        return {ok: !!b && b.textContent === '+ New Session', detail: 'btn='+(b?b.textContent:'none')};`, 5_000);
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.lang-seg button')).find(function(x){return x.textContent.trim()==='中';}); if(b) b.click(); })()`);
-      const zh = await waitFor('chinese back', `var b=document.querySelector('.sidebar-head .btn.primary');
-        return {ok: !!b && b.textContent === '+ 新建会话', detail: 'btn='+(b?b.textContent:'none')};`, 5_000);
-      return [en[0] && zh[0], `en: ${en[1]}; zh: ${zh[1]}`];
+    /* ========== fake:语言切换入口(蓝本 §5.8:中|EN 移出工具栏,进设置与 ⋯ 自绘菜单) ==========
+       ⋯ 菜单是 renderer 自绘菜单(ui/Menu,portal 到 body),DOM 直接驱动:
+       打开 ⋯ → 悬停「语言」展开子菜单 → 点 English / 中文。 */
+    await step('⋯ 菜单:语言切换(工具栏无 中/EN 分段;语言 › English / 中文 生效)', async () => {
+      const noSeg = (await js(`!document.querySelector('.lang-seg') && !document.querySelector('.topbar')`)) as boolean;
+      const more = await waitFor('more button', `var b=document.querySelector('[data-testid="more-menu-btn"]'); return {ok: !!b, detail: 'more='+(b?'present':'absent')};`, 5_000);
+      if (!more[0]) return more;
+      const pickLang = async (label: string, expect: string): Promise<[boolean, string]> => {
+        await js(`(function(){ var b=document.querySelector('[data-testid="more-menu-btn"]'); if(b) b.click(); })()`);
+        const opened = await waitFor('more menu', `var m=document.querySelector('[data-testid="more-menu"]'); return {ok: !!m, detail: m ? 'open' : 'none'};`, 4_000);
+        if (!opened[0]) return opened;
+        // 悬停「语言」(唯一带子菜单的项):停留 140ms 后子菜单展开
+        await js(`(function(){ var m=document.querySelector('[data-testid="more-menu"]'); var it=[].slice.call(m.querySelectorAll('.menu-item')).find(function(x){return x.getAttribute('aria-haspopup')==='menu';}); if(it){ it.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})); } return !!it; })()`);
+        const sub = await waitFor('language submenu', `var ms=document.querySelectorAll('[role="menu"]'); var last=ms[ms.length-1];
+          var hit=(last && ms.length >= 2) ? [].slice.call(last.querySelectorAll('.menu-item')).find(function(x){return x.textContent.trim()===${JSON.stringify(label)};}) : null;
+          if(hit) hit.click();
+          return {ok: !!hit, detail: 'menus='+ms.length};`, 4_000);
+        if (!sub[0]) return sub;
+        const shown = await waitFor('language applied', `var b=document.querySelector('.titlebar .new-session-group .new-session');
+          return {ok: !!b && b.textContent === ${JSON.stringify(expect)} && !document.querySelector('[data-testid="more-menu"]'), detail: 'btn='+(b?b.textContent:'none')};`, 5_000);
+        return [shown[0], `${sub[1]}; ${shown[1]}`];
+      };
+      const en = await pickLang('English', 'New session');
+      const zh = await pickLang('中文', '新建会话');
+      return [noSeg && en[0] && zh[0], `toolbar-no-lang-seg/no-topbar=${noSeg}; ${more[1]}; en: ${en[1]}; zh: ${zh[1]}`];
     });
 
     /* ========== fake:粘贴图片 → 缩略图 chip → 发送 → runtime 收到 ========== */
@@ -588,10 +820,10 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       if (!chip[0]) return chip;
       await typeInto('.composer textarea', '看这张图');
       await sleep(200);
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.composer button')).find(function(x){return x.textContent.trim()==='发送';}); if(b) b.click(); })()`);
+      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.composer button')).find(function(x){return x.textContent.trim()==='发送'||(x.getAttribute('aria-label')||'')==='发送';}); if(b) b.click(); })()`);
       const done = await waitFor('image sent', `
-        var ap = document.querySelector('.approval-card button');
-        if (ap && ap.textContent.trim().indexOf('批准')>=0) ap.click();
+        var ap = ${APPROVE_BTN_JS};
+        if (ap && !ap.disabled) ap.click();
         var ts=[].slice.call(document.querySelectorAll('.turn'));
         var hit = ts.filter(function(x){ return x.className.indexOf('user')<0 && x.textContent.indexOf('[images: 1]') >= 0; });
         return {ok: hit.length >= 1, detail: 'runtime-echo-with-image='+hit.length};
@@ -600,20 +832,21 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       return done;
     });
 
-    /* ========== fake:📎 上传/📁 浏览按钮就位 ========== */
-    await step('附件与目录入口:📎 上传 + 📁 浏览按钮存在', async () => {
-      const r = (await js(`(function(){
-        var up = document.querySelector('.composer button[aria-label*="上传"], .composer button[aria-label*="Upload"]');
-        var br = document.querySelector('.ws-picker button');
-        return JSON.stringify({up: !!up, browse: !!br});
-      })()`)) as string;
-      const p = JSON.parse(r) as { up: boolean; browse: boolean };
-      return [p.up && p.browse, `📎=${p.up} 📁=${p.browse}`];
+    /* ========== fake:「+」菜单里的上传入口 / 检查器浏览按钮就位 ========== */
+    await step('附件与目录入口:「+」菜单含「上传文件」(原独立按钮的 aria-label 保留)+ 检查器「浏览…」按钮存在', async () => {
+      const up = await waitFor('composer menu upload item', `
+        ${openComposerMenu()}
+        var add=document.querySelector('[data-testid="composer-add"]'), it=${composerMenuItem('上传', 'Upload')}, br=document.querySelector('.ws-picker button');
+        return {ok: !!it && !!br, detail: 'upload-item='+(it?it.getAttribute('aria-label'):'none')+' browse='+!!br+' addDisabled='+(add?String(add.disabled):'no add button')};`, 5_000);
+      await js(`(function(){ var el=document.activeElement; if (el) el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); })()`);
+      const closed = await waitFor('composer menu closed', `return {ok: !document.querySelector('[data-testid="composer-menu"]'), detail:'closed'};`, 3_000);
+      return [up[0] && closed[0], `${up[1]}; 菜单 Esc: ${closed[1]}`];
     });
 
     /* ========== fake:@ 附件选择器 ========== */
-    await step('@ 附件:选择器出现并可选文件', async () => {
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.composer button')).find(function(x){return x.textContent.trim()==='@';}); if(b) b.click(); })()`);
+    await step('@ 附件:「+」→ 引用工作区文件(原 aria-label)→ 选择器出现并可选文件', async () => {
+      await waitFor('composer menu open', `${openComposerMenu()} return {ok: !!document.querySelector('[data-testid="composer-menu"]'), detail:'open'};`, 5_000);
+      await js(`(function(){ var b=${composerMenuItem('添加工作区文件附件', 'Attach a workspace file')}; if(b) b.click(); })()`);
       const w = await waitFor('att picker', `var p=document.querySelector('.att-picker');
         return {ok: !!p, detail: p ? 'open' : 'not open'};`, 5_000);
       if (!w[0]) return w;
@@ -630,10 +863,11 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
     if (process.env.HMH_DESKTOP_UIVERIFY_WIZARD === 'fake') {
       await step('向导:设置「重新配置」重入 + 选择持久(wizard.json)', async () => {
         await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'p', ctrlKey:true, shiftKey:true, bubbles:true}))`);
-        const open = await waitFor('settings open', `var s=document.querySelector('.cmdk.settings');
+        const open = await waitFor('settings open', `var s=document.querySelector('[data-testid="settings-panel"]');
           return {ok: !!s, detail: s ? 'open' : 'closed'};`, 5_000);
         if (!open[0]) return open;
-        await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.cmdk.settings button')).find(function(x){return x.textContent.indexOf('重新配置')>=0;}); if(b) b.click(); })()`);
+        await clickTab('[data-testid="settings-panel"]', 'kernel');
+        await js(`(function(){ var b=[].slice.call(document.querySelectorAll('[data-testid="settings-panel"] button')).find(function(x){return x.textContent.indexOf('重新配置')>=0;}); if(b) b.click(); })()`);
         const shown = await waitFor('wizard reopened', `return {ok: !!document.querySelector('.wizard-overlay'),
           detail: document.querySelector('.wizard-overlay') ? 'open' : 'closed'};`, 5_000);
         if (!shown[0]) return shown;
@@ -657,9 +891,10 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         const h0 = size0[1] ?? 800;
         try {
           await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'p', ctrlKey:true, shiftKey:true, bubbles:true}))`);
-          const open = await waitFor('settings open', `var s=document.querySelector('.cmdk.settings'); return {ok: !!s, detail: s ? 'open' : 'closed'};`, 5_000);
+          const open = await waitFor('settings open', `var s=document.querySelector('[data-testid="settings-panel"]'); return {ok: !!s, detail: s ? 'open' : 'closed'};`, 5_000);
           if (!open[0]) return open;
-          await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.cmdk.settings button')).find(function(x){return x.textContent.indexOf('重新配置')>=0;}); if(b) b.click(); })()`);
+          await clickTab('[data-testid="settings-panel"]', 'kernel');
+          await js(`(function(){ var b=[].slice.call(document.querySelectorAll('[data-testid="settings-panel"] button')).find(function(x){return x.textContent.indexOf('重新配置')>=0;}); if(b) b.click(); })()`);
           const shown = await waitFor('wizard reopened', `return {ok: !!document.querySelector('.wizard-overlay'), detail: document.querySelector('.wizard-overlay') ? 'open' : 'closed'};`, 5_000);
           if (!shown[0]) return shown;
           await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.wizard-overlay button')).find(function(x){return x.textContent.trim()==='开始配置';}); if(b) b.click(); })()`);
@@ -710,17 +945,17 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       });
     }
 
-    /* ========== fake:HIG 阶段2 —— 窄窗抽屉 + 标题栏 44px/drag 区 ========== */
+    /* ========== fake:窄窗抽屉 + 统一工具栏 ========== */
     await step('窄窗抽屉:760px 侧栏可达可关(遮罩点击 + Esc)', async () => {
       try { win.setMinimumSize(560, 600); win.setBounds({ width: 760, height: 700 }); } catch { /* best effort */ }
       const isNarrow = await waitFor('matchMedia 820', `return {ok: window.matchMedia('(max-width: 820px)').matches, detail: 'iw=' + window.innerWidth};`, 5_000);
       if (!isNarrow[0]) return isNarrow;
       // 等 React 按窄窗重渲染出抽屉按钮(aria-label 换成"抽屉"文案)再点——CSS 断点即时,
       // React state 有毫秒级延迟,盲点会落在旧的"收起侧栏"上
-      const btn = await waitFor('drawer button', `var b=[].slice.call(document.querySelectorAll('.topbar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('抽屉')>=0;});
+      const btn = await waitFor('drawer button', `var b=[].slice.call(document.querySelectorAll('.titlebar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('抽屉')>=0;});
         return {ok: !!b, detail: 'btn='+(b?b.getAttribute('aria-label'):'none')};`, 5_000);
       if (!btn[0]) return btn;
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.topbar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('抽屉')>=0;}); if(b) b.click(); })()`);
+      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.titlebar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('抽屉')>=0;}); if(b) b.click(); })()`);
       const opened = await waitFor('drawer open', `var sb=document.querySelector('.sidebar'), sc=document.querySelector('.sidebar-scrim');
         var r=sb?sb.getBoundingClientRect():null;
         return {ok: !!r && r.x >= 0 && r.x < 40 && !!sc, detail: 'x='+(r?Math.round(r.x):'none')+' scrim='+(sc?'yes':'no')};`, 5_000);
@@ -731,7 +966,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         var r=sb?sb.getBoundingClientRect():null;
         return {ok: !!r && r.x < 0 && !sc, detail: 'x='+(r?Math.round(r.x):'none')+' scrim='+(sc?'yes':'no')};`, 5_000);
       // Esc 也能开/关
-      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.topbar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('抽屉')>=0;}); if(b) b.click(); })()`);
+      await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.titlebar button')).find(function(x){return (x.getAttribute('aria-label')||'').indexOf('抽屉')>=0;}); if(b) b.click(); })()`);
       await waitFor('drawer reopen', `var sb=document.querySelector('.sidebar'); var r=sb?sb.getBoundingClientRect():null;
         return {ok: !!r && r.x >= 0 && r.x < 40, detail: 'x='+(r?Math.round(r.x):'none')};`, 5_000);
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
@@ -744,78 +979,227 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         return {ok: !!r && r.width > 200 && getComputedStyle(sb).display !== 'none', detail: 'w='+(r?Math.round(r.width):'none')};`, 5_000);
       return [opened[0] && closed[0] && escClosed[0] && wide[0], `open: ${opened[1]}; scrim-close: ${closed[1]}; esc-close: ${escClosed[1]}; wide: ${wide[1]}`];
     });
-    await step('标题栏:44px + drag 区(菜单 no-drag;overlay 高度一致)', async () => {
+    await step('统一工具栏:52px 全宽 + drag 区 + 右侧 150px 预留(按钮 no-drag;原生 overlay 高度一致;标题非应用名)', async () => {
       const r = (await js(`(function(){
-        var tb=document.querySelector('.titlebar'), mb=document.querySelector('.titlebar-menu');
-        if(!tb || !mb) return JSON.stringify({ok:false, detail:'missing titlebar/menu'});
-        var cs=getComputedStyle(tb), ms=getComputedStyle(mb);
-        return JSON.stringify({ ok: cs.height === '44px' && cs.webkitAppRegion === 'drag' && ms.webkitAppRegion === 'no-drag' && mb.getBoundingClientRect().height >= 36,
-          detail: 'h='+cs.height+' region='+cs.webkitAppRegion+' menu-region='+ms.webkitAppRegion+' menu-h='+Math.round(mb.getBoundingClientRect().height) });
+        var tb=document.querySelector('.titlebar'), sb=document.querySelector('.titlebar .icon-btn');
+        if(!tb || !sb) return JSON.stringify({ok:false, detail:'missing titlebar/sidebar-toggle'});
+        var cs=getComputedStyle(tb), ss=getComputedStyle(sb), b=tb.getBoundingClientRect();
+        var title=(document.querySelector('.toolbar-title')||{}).textContent||'';
+        return JSON.stringify({ ok: cs.height === '52px' && Math.round(b.width) === window.innerWidth && Math.round(b.top) === 0
+            && cs.webkitAppRegion === 'drag' && ss.webkitAppRegion === 'no-drag' && sb.getBoundingClientRect().height >= 36
+            && parseFloat(cs.paddingRight) >= 150 && !document.querySelector('.topbar') && title !== 'HMH Desktop',
+          detail: 'h='+cs.height+' w='+Math.round(b.width)+'/'+window.innerWidth+' top='+Math.round(b.top)+' region='+cs.webkitAppRegion+' btn-region='+ss.webkitAppRegion+' btn-h='+Math.round(sb.getBoundingClientRect().height)+' pad-r='+cs.paddingRight+' title='+title.slice(0,24) });
       })()`)) as string;
       const p = JSON.parse(r) as { ok: boolean; detail: string };
-      // 主进程侧:原生 titleBarOverlay 高度须同为 44(Windows 才有 overlay;旧类型缺此 API,可选调用)
-      let overlay = 'n/a';
-      try {
-        const probe = win as unknown as { getTitleBarOverlay?: () => { height?: number } | null };
-        const o = probe.getTitleBarOverlay?.() ?? null;
-        overlay = o !== null ? String(o.height) : 'n/a';
-      } catch { /* 平台无 overlay */ }
-      return [p.ok === true, `${p.detail} overlay-h=${overlay}`];
+      // 原生 titleBarOverlay 的真实几何:Window Controls Overlay 暴露给页面的标题栏区域(Electron 44 无读回 overlay 的 API)
+      const overlay = (await js(`(function(){ var w = navigator.windowControlsOverlay; if (!w) return 'n/a';
+        var r = w.getTitlebarAreaRect(); return JSON.stringify({ h: r.height, w: Math.round(r.width), visible: w.visible }); })()`)) as string;
+      let overlayOk = true;
+      if (overlay !== 'n/a') {
+        const o = JSON.parse(overlay) as { h: number; w: number; visible: boolean };
+        // WCO 的标题栏区域不含原生窗口控制区:窗口宽 − 区域宽 = 控制区宽度,须落在工具栏右侧 150px 预留之内
+        const controls = (win.getContentSize()[0] ?? 0) - o.w;
+        overlayOk = o.h === 52 && o.visible === true && controls >= 100 && controls <= 150;
+        return [p.ok === true && overlayOk, `${p.detail} overlay-h=${o.h} controls-w=${controls} (reserved 150)`];
+      }
+      return [p.ok === true && overlayOk, `${p.detail} overlay=${overlay}`];
     });
 
-    /* ========== fake:更新横幅(mock update:state 三态;任务 13-C) ==========
-       主进程直发 mock 状态:检查中静默 → 下载中(进度/速度/进度条)→ 就绪
+    /* ========== fake:原生窗口控制条 vs 工具栏(桌面级截图采样;capturePage 截不到系统按钮) ==========
+       策略(chrome.ts):acrylic → overlay 全透明(控制条下方就是工具栏);off → 与工具栏不透明回退同值。
+       允许差值:ΔRGB ≤ 8(工具栏 vs 控制条 / 工具栏 vs 右侧预留空白);off 档另要求主进程常量
+       与 CSS 实际渲染色逐通道相差 ≤ 2(两处同值的回归门)。 */
+    await chromeStep();
+
+    await step('工具栏:标题 = 当前会话名;▾ 文档菜单列出 重命名 / 导出 / 归档(Esc 关闭)', async () => {
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'n', ctrlKey:true, bubbles:true}))`);
+      const w = await waitFor('title follows session', `var t=document.querySelector('.toolbar-title');
+        return {ok: !!t && t.textContent === '新会话' && !document.querySelector('.titlebar .titlebar-title'), detail: 'title='+(t?t.textContent:'none')};`, 5_000);
+      if (!w[0]) return w;
+      await js(`(function(){ var b=document.querySelector('.doc-menu-btn'); if(b) b.click(); })()`);
+      const m = await waitFor('doc menu', `var d=document.querySelector('[data-testid="doc-menu"]');
+        if(!d) return {ok:false, detail:'not open'};
+        var items=[].slice.call(d.querySelectorAll('.menu-item')).map(function(x){return x.textContent;});
+        return {ok: items.length === 3 && items.some(function(t){return t.indexOf('重命名')>=0;}) && items.some(function(t){return t.indexOf('导出')>=0;}) && items.some(function(t){return t.indexOf('归档')>=0;}),
+          detail: 'items='+JSON.stringify(items)};`, 5_000);
+      await shot('doc-menu');
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
+      const closed = await waitFor('doc menu closed', `return {ok: !document.querySelector('[data-testid="doc-menu"]'), detail: document.querySelector('[data-testid="doc-menu"]') ? 'still open' : 'closed'};`, 5_000);
+      return [m[0] && closed[0], `${w[1]}; ${m[1]}; esc: ${closed[1]}`];
+    });
+
+    await step('窗口失焦态:data-window-active 切换,列表选中行由 accent 实底换未强调灰底', async () => {
+      win.focus();
+      const active0 = await waitFor('window active', `return {ok: document.documentElement.dataset.windowActive === 'true', detail: 'active='+document.documentElement.dataset.windowActive};`, 5_000);
+      if (!active0[0]) return active0;
+      const bgOf = `(function(){ var r=document.querySelector('.session-row.active .session-item'); return r ? getComputedStyle(r).backgroundColor : 'none'; })()`;
+      const bgActive = (await js(bgOf)) as string;
+      // 让出焦点:临时开一个接收焦点的小窗 → 主窗口失焦
+      const steer = new BrowserWindow({ width: 240, height: 120, x: 40, y: 40, show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+      try {
+        await steer.loadURL('data:text/html,<title>uiverify focus steer</title>focus');
+        steer.show();
+        steer.focus();
+        const blurred = await waitFor('window inactive', `return {ok: document.documentElement.dataset.windowActive === 'false', detail: 'active='+document.documentElement.dataset.windowActive};`, 6_000);
+        const bgBlur = blurred[0] ? (await js(bgOf)) as string : '';
+        await shot('window-inactive');
+        steer.close();
+        win.focus();
+        const back = await waitFor('window active again', `return {ok: document.documentElement.dataset.windowActive === 'true', detail: 'active='+document.documentElement.dataset.windowActive};`, 6_000);
+        const bgBack = back[0] ? (await js(bgOf)) as string : '';
+        return [blurred[0] && back[0] && bgActive !== bgBlur && bgBack === bgActive, `active bg=${bgActive}; inactive bg=${bgBlur}; again=${bgBack}`];
+      } finally {
+        if (!steer.isDestroyed()) steer.close();
+        win.focus();
+      }
+    });
+
+    await step('材质阶梯:主进程档位 ↔ <html data-material> 一致;"减少透明度"→ 不透明档并可恢复(持久化)', async () => {
+      const read = (): Promise<{ tier: string; supported: boolean; reduced: boolean; dom?: string }> =>
+        js(`window.hmh.getState().then(function(s){ return JSON.stringify({ tier: s.material.tier, supported: s.material.supported, reduced: s.material.reduceTransparency, dom: document.documentElement.dataset.material }); })`).then((r) => JSON.parse(r as string) as { tier: string; supported: boolean; reduced: boolean; dom?: string });
+      const st0 = await read();
+      const consistent = st0.dom === st0.tier;
+      // 规则:平台不支持 → 一定是不透明;不透明档下 html 背景是不透明实色(不留透视窗)
+      const ruleOk = st0.supported || st0.tier === 'off';
+      const htmlBg = (await js(`getComputedStyle(document.documentElement).backgroundColor`)) as string;
+      const opaqueOk = st0.tier !== 'off' || !/^rgba\(\d+, \d+, \d+, 0\)$/.test(htmlBg);
+      let toggleOk = true;
+      let toggleDetail = 'n/a (unsupported)';
+      if (st0.supported) {
+        const resp = (await js(`window.hmh.setReduceTransparency(true).then(function(r){ return JSON.stringify(r); })`)) as string;
+        const off = await waitFor('dom off after reduce', `return {ok: document.documentElement.dataset.material === 'off', detail: 'dom='+document.documentElement.dataset.material};`, 5_000);
+        const st1 = await read();
+        const back = (await js(`window.hmh.setReduceTransparency(${st0.reduced ? 'true' : 'false'}).then(function(r){ return JSON.stringify(r); })`)) as string;
+        const st2 = await read();
+        const restoreOk = st2.tier === (st0.reduced ? 'off' : (st0.tier)) && st2.reduced === st0.reduced;
+        toggleOk = off[0] && st1.tier === 'off' && st1.reduced === true && st1.dom === 'off' && restoreOk;
+        toggleDetail = `set(true)→${st1.tier}/reduced=${st1.reduced} resp=${resp.slice(0, 70)}; restore→${st2.tier}/reduced=${st2.reduced}`;
+      }
+      return [consistent && ruleOk && opaqueOk && toggleOk, `state=${JSON.stringify(st0)} html-bg=${htmlBg} rule=${ruleOk}; ${toggleDetail}`];
+    });
+
+    await step('字体与图标:Inter Variable 已加载;工具栏图标为 Lucide(stroke 1.75)且无字符图标', async () => {
+      await js(`document.fonts.ready.then(function(){ return true; })`);
+      const r = (await js(`(function(){
+        var faces = []; document.fonts.forEach(function(f){ if (f.family.replace(/["']/g, '') === 'Inter Variable') faces.push(f.status); });
+        var icons = [].slice.call(document.querySelectorAll('.titlebar svg.hmh-icon'));
+        var stroke = icons.length > 0 && icons.every(function(x){ return x.getAttribute('stroke-width') === '1.75'; });
+        var charIcon = /[☰⚙@▍⚑📎📁]/.test(document.querySelector('.titlebar').textContent);
+        var sans = getComputedStyle(document.body).fontFamily.replace(/["']/g, '');
+        return JSON.stringify({ loaded: faces.indexOf('loaded') >= 0, faces: faces.length, icons: icons.length, stroke: stroke, charIcon: charIcon, sans: sans.indexOf('Inter Variable') === 0 });
+      })()`)) as string;
+      const q = JSON.parse(r) as { loaded: boolean; faces: number; icons: number; stroke: boolean; charIcon: boolean; sans: boolean };
+      return [q.loaded && q.icons >= 4 && q.stroke && !q.charIcon && q.sans, `inter-loaded=${q.loaded} (faces=${q.faces}) toolbar-icons=${q.icons} stroke1.75=${q.stroke} charIcon=${q.charIcon} body-font-inter=${q.sans}`];
+    });
+
+    /* ========== fake:W2 浮层 / 菜单 / 键盘 / 面板(蓝本 §5.6–§5.13;步骤体在 uiverify-w2.ts) ========== */
+    await runW2Steps(sectionCtx);
+    await runW3Steps(sectionCtx);
+    /* ========== fake:只配了一个模型服务时能用它(保存后自动选用 / 单项下拉可用 / 未配置不空等;步骤体在 uiverify-wprov1.ts) ========== */
+    await runWProv1Steps(sectionCtx);
+    /* ========== fake:发消息之后的界面反馈(等待占位 / 思考块 / 排队 / 出错卡 / 侧栏本地时间;步骤体在 uiverify-wfb1.ts) ========== */
+    await runWFb1Steps(sectionCtx);
+    /* ========== fake:配置模型服务(KEY1:选服务商 → 粘贴密钥 → 保存;步骤体在 uiverify-keysetup.ts) ========== */
+    await runKeySetupSteps(sectionCtx);
+    /* ========== fake:设置面板在窄窗下收窄(NARROW1:560 / 480 / 360 三个宽度;步骤体在 uiverify-narrow.ts) ========== */
+    await runNarrowSteps(sectionCtx);
+    /* ========== fake:主界面在窄窗下的布局(NARROW2:560 / 700 / 820 / 1100 四个宽度 + 对照 1280;步骤体在 uiverify-main-narrow.ts) ========== */
+    await runMainNarrowSteps(sectionCtx);
+
+    /* ========== fake:更新胶囊 + 浮层(mock update:state 三态;任务 13-C;蓝本 §5.8 ⑥)
+       主进程直发 mock 状态:检查中静默 → 下载中(胶囊;浮层里是进度/速度/进度条)→ 就绪
        ("重启更新"可点、无外链、apply 不崩)→ 失败(重试流转 + 稍后关闭)。 */
-    await step('更新横幅:检查中静默无横幅 → 下载中进度可见(字节/速度/进度条)', async () => {
+    const openUpdatePopover = (): Promise<[boolean, string]> => js(`(function(){ var b=document.querySelector('[data-testid="update-banner"]'); if(b) b.click(); })()`)
+      .then(() => waitFor('update popover', `var p=document.querySelector('[data-testid="update-popover"]'); return {ok: !!p, detail: p ? 'open' : 'none'};`, 4_000));
+    await step('更新胶囊:检查中静默无胶囊 → 下载中胶囊出现(浮层含 版本/字节/速度/进度条)', async () => {
       const stBase = { checking: false, currentVersion: '0.2.9', latest: null, notes: '', downloaded: false, error: '', channel: '', progress: null };
       // checking 态:静默检查,不打扰任务区
       win.webContents.send('update:state', { ...stBase, checking: true });
       await sleep(400);
-      const silent = (await js(`!document.querySelector('.update-banner')`)) as boolean;
-      // 下载中:版本号 + 已下载/总字节 + 速度 + 进度条宽度
+      const silent = (await js(`!document.querySelector('[data-testid="update-banner"]')`)) as boolean;
+      // 下载中:胶囊出现;点开浮层 = 版本号 + 已下载/总字节 + 速度 + 进度条宽度
       win.webContents.send('update:state', { ...stBase, latest: 'v0.3.0', channel: 'atomgit(国内)', progress: { received: 47_000_000, total: 112_147_199, speedBps: 2_100_000 } });
-      const dl = await waitFor('downloading banner', `var b=document.querySelector('.update-banner');
-        if(!b) return {ok:false, detail:'no banner'};
-        var t=b.textContent.replace(/\\s+/g,' ');
-        var bar=b.querySelector('.update-bar-fill');
+      const pill = await waitFor('downloading pill', `var b=document.querySelector('[data-testid="update-banner"]');
+        if(!b) return {ok:false, detail:'no pill'};
+        return {ok: b.classList.contains('update-pill') && b.classList.contains('downloading') && !!b.querySelector('svg.update-ring'), detail: 'pill='+b.className.replace(/\\s+/g,' ')+' text='+b.textContent};`, 5_000);
+      if (!pill[0]) return [silent && pill[0], `checking 静默=${silent}; ${pill[1]}`];
+      const pop = await openUpdatePopover();
+      if (!pop[0]) return [silent && pop[0], `checking 静默=${silent}; ${pill[1]}; ${pop[1]}`];
+      const dl = await waitFor('downloading detail', `var p=document.querySelector('[data-testid="update-popover"]');
+        var t=p.textContent.replace(/\\s+/g,' ');
+        var bar=p.querySelector('.update-bar-fill');
         var w=bar?parseFloat(bar.style.width):0;
         return {ok: t.indexOf('v0.3.0')>=0 && t.indexOf('/')>=0 && t.indexOf('/s')>=0 && w>30 && w<=100, detail: 'text='+t.slice(0,70)+' barW='+w};`, 5_000);
       await shot('update-downloading');
-      return [silent && dl[0], `checking 静默=${silent}; ${dl[1]}`];
+      // Esc 只关浮层,胶囊留在工具栏(Esc 层级)
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
+      const esc = await waitFor('popover closed, pill stays', `return {ok: !document.querySelector('[data-testid="update-popover"]') && !!document.querySelector('[data-testid="update-banner"]'), detail: 'popover='+(document.querySelector('[data-testid="update-popover"]')?'open':'closed')};`, 4_000);
+      return [silent && dl[0] && esc[0], `checking 静默=${silent}; ${pill[1]}; ${dl[1]}; esc: ${esc[1]}`];
     });
-    await step('更新横幅:就绪态"重启更新"可点、无外链引导,apply 触发 preload 且进程存活', async () => {
-      win.webContents.send('update:state', { checking: false, currentVersion: '0.2.9', latest: 'v0.3.0', notes: '', downloaded: true, error: '', channel: 'atomgit(国内)', progress: null });
-      const ready = await waitFor('ready banner', `var b=document.querySelector('.update-banner');
-        var btn=b?b.querySelector('.update-restart'):null;
-        var links=b?b.querySelectorAll('a').length:-1;
-        var noExt=b?(b.textContent.indexOf('下载页')<0 && b.textContent.indexOf('http')<0):false;
-        return {ok: !!b && !!btn && btn.disabled===false && links===0 && noExt, detail: 'btn='+(btn?btn.textContent:'none')+' links='+links+' noExt='+noExt};`, 5_000);
+    await step('更新胶囊:就绪态"重启更新"可点、无外链引导,apply 触发 preload 且进程存活', async () => {
+      win.webContents.send('update:state', { checking: false, currentVersion: '0.2.9', latest: 'v0.3.0', notes: '修复若干问题', downloaded: true, error: '', channel: 'atomgit(国内)', progress: null });
+      const pill = await waitFor('ready pill', `var b=document.querySelector('[data-testid="update-banner"]');
+        return {ok: !!b && b.classList.contains('ready') && b.textContent.indexOf('重启更新')>=0, detail: 'pill='+(b?b.textContent:'none')};`, 5_000);
+      if (!pill[0]) return pill;
+      const pop = await openUpdatePopover();
+      if (!pop[0]) return [false, `${pill[1]}; ${pop[1]}`];
+      const ready = await waitFor('ready detail', `var p=document.querySelector('[data-testid="update-popover"]');
+        var btn=p?p.querySelector('.update-restart'):null;
+        var links=p?p.querySelectorAll('a').length:-1;
+        var noExt=p?(p.textContent.indexOf('下载页')<0 && p.textContent.indexOf('http')<0):false;
+        return {ok: !!btn && btn.disabled===false && links===0 && noExt, detail: 'btn='+(btn?btn.textContent:'none')+' links='+links+' noExt='+noExt};`, 5_000);
       await shot('update-ready');
-      if (!ready[0]) return ready;
+      if (!ready[0]) return [false, `${pill[1]}; ${ready[1]}`];
       // preload 桥在 + 点击后进程存活(mock 无安装包 → applyUpdate no-op 不退出;
       // 主进程侧有 "apply requested" 日志行,由驱动器输出人审)。
       const hasBridge = (await js(`typeof window.hmh.applyUpdate === 'function' && typeof window.hmh.checkUpdate === 'function'`)) as boolean;
-      await js(`(function(){ var b=document.querySelector('.update-banner .update-restart'); if(b) b.click(); })()`);
+      await js(`(function(){ var b=document.querySelector('[data-testid="update-popover"] .update-restart'); if(b) b.click(); })()`);
       await sleep(800);
-      const alive = (await js(`!!document.querySelector('.update-banner') && !!document.querySelector('.composer textarea')`)) as boolean;
-      return [hasBridge && alive, `preload applyUpdate/checkUpdate=${hasBridge}; 点击后横幅与 composer 存活=${alive}`];
+      const alive = (await js(`!!document.querySelector('[data-testid="update-banner"]') && !!document.querySelector('.composer textarea')`)) as boolean;
+      return [hasBridge && alive, `preload applyUpdate/checkUpdate=${hasBridge}; 点击后胶囊与 composer 存活=${alive}; ${ready[1]}`];
     });
-    await step('更新横幅:失败态错误明细+重试流转,稍后可关闭', async () => {
+    await step('更新胶囊:失败态错误明细+重试流转,稍后可关闭', async () => {
       win.webContents.send('update:state', { checking: false, currentVersion: '0.2.9', latest: null, notes: '', downloaded: false, error: '全部检查通道失败(直连:超时(8s); atomgit(国内):HTTP 502; gh-proxy:超时(10s))', channel: '', progress: null });
-      const err = await waitFor('error banner', `var b=document.querySelector('.update-banner');
-        var btn=b?b.querySelector('.update-retry'):null;
-        return {ok: !!b && b.textContent.indexOf('更新检查失败')>=0 && b.textContent.indexOf('atomgit')>=0 && !!btn && btn.disabled===false, detail: b ? b.textContent.replace(/\\s+/g,' ').slice(0,90) : 'no banner'};`, 5_000);
+      const pill = await waitFor('error pill', `var b=document.querySelector('[data-testid="update-banner"]');
+        return {ok: !!b && b.classList.contains('error'), detail: 'pill='+(b?b.className:'none')};`, 5_000);
+      if (!pill[0]) return pill;
+      const pop = await openUpdatePopover();
+      if (!pop[0]) return [false, `${pill[1]}; ${pop[1]}`];
+      const err = await waitFor('error detail', `var p=document.querySelector('[data-testid="update-popover"]');
+        var btn=p?p.querySelector('.update-retry'):null;
+        return {ok: !!p && p.textContent.indexOf('更新检查失败')>=0 && p.textContent.indexOf('atomgit')>=0 && !!btn && btn.disabled===false, detail: p ? p.textContent.replace(/\\s+/g,' ').slice(0,90) : 'no popover'};`, 5_000);
       await shot('update-error');
-      if (!err[0]) return err;
-      // 点重试 → 进入 checking(横幅按状态机收起;真实 checkForUpdates 在后台跑,不影响本步)
-      await js(`(function(){ var b=document.querySelector('.update-banner .update-retry'); if(b) b.click(); })()`);
-      const toChecking = await waitFor('banner hidden on retry', `return {ok: !document.querySelector('.update-banner'), detail: document.querySelector('.update-banner') ? 'still' : 'hidden'};`, 5_000);
-      // 恢复就绪态验证"稍后":点击后横幅关闭(会话内静默,下次启动再提醒)
+      if (!err[0]) return [false, `${pill[1]}; ${err[1]}`];
+      // 点重试 → 浮层收起并进入 checking(胶囊按状态机收起;真实 checkForUpdates 在后台跑,不影响本步)
+      await js(`(function(){ var b=document.querySelector('[data-testid="update-popover"] .update-retry'); if(b) b.click(); })()`);
+      const toChecking = await waitFor('pill hidden on retry', `return {ok: !document.querySelector('[data-testid="update-popover"]') && !document.querySelector('[data-testid="update-banner"]'), detail: 'popover='+(document.querySelector('[data-testid="update-popover"]')?'open':'closed')+' pill='+(document.querySelector('[data-testid="update-banner"]')?'shown':'hidden')};`, 8_000);
+      // 恢复就绪态验证"稍后":点击后胶囊收起(会话内静默,下次启动再提醒)
       win.webContents.send('update:state', { checking: false, currentVersion: '0.2.9', latest: 'v0.3.0', notes: '', downloaded: true, error: '', channel: 'atomgit(国内)', progress: null });
-      await waitFor('ready again', `return {ok: !!document.querySelector('.update-banner .update-restart'), detail: 'ready'};`, 5_000);
-      await js(`(function(){ var bs=[].slice.call(document.querySelectorAll('.update-banner button')); var b=bs.find(function(x){return x.textContent.indexOf('稍后')>=0;}); if(b) b.click(); })()`);
-      const dismissed = await waitFor('banner dismissed', `return {ok: !document.querySelector('.update-banner'), detail: document.querySelector('.update-banner') ? 'still' : 'dismissed'};`, 5_000);
-      return [toChecking[0] && dismissed[0], `重试→checking 收起=${toChecking[0]}; 稍后关闭=${dismissed[0]}`];
+      await waitFor('ready again', `return {ok: !!document.querySelector('[data-testid="update-banner"].update-pill.ready'), detail: 'ready'};`, 5_000);
+      await openUpdatePopover();
+      await js(`(function(){ var b=document.querySelector('[data-testid="update-popover"] .update-later'); if(b) b.click(); })()`);
+      const dismissed = await waitFor('pill dismissed', `return {ok: !document.querySelector('[data-testid="update-banner"]') && !document.querySelector('[data-testid="update-popover"]'), detail: document.querySelector('[data-testid="update-banner"]') ? 'still' : 'dismissed'};`, 5_000);
+      return [err[0] && toChecking[0] && dismissed[0], `重试→checking 收起=${toChecking[0]}; 稍后关闭=${dismissed[0]}`];
+    });
+
+    /* ========== fake:审批在别处被决定(NARROW4;步骤体在 uiverify-approval.ts)。放在「默认主题」那一步之前:那一步会重载页面 ========== */
+    await runApprovalSteps(sectionCtx);
+
+    /* ========== fake:默认主题(放在最后:要重载页面)==========
+       清除本地偏好后重载 → <html data-theme> 必须跟随系统 prefers-color-scheme(蓝本:默认跟随系统);
+       首次运行(hmh.theme 为 null)时这一步同时证明"全新 profile 首启不是深色"。 */
+    await step('默认主题:无本地偏好时跟随系统(prefers-color-scheme),非固定深/浅色', async () => {
+      await js(`localStorage.removeItem('hmh.theme')`);
+      const reloaded = new Promise<void>((r) => win.webContents.once('did-finish-load', () => r()));
+      win.webContents.reload();
+      await reloaded;
+      await waitFor('remounted', `var t=document.querySelector('.composer textarea'); return {ok: !!t, detail: 'mounted'};`, 20_000);
+      await sleep(600);
+      const r = (await js(`(function(){ var sysLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+        return JSON.stringify({ theme: document.documentElement.dataset.theme, sysLight: sysLight, pref: localStorage.getItem('hmh.theme') }); })()`)) as string;
+      const p = JSON.parse(r) as { theme: string; sysLight: boolean; pref: string | null };
+      const want = p.sysLight ? 'light' : 'dark';
+      return [p.pref === null && p.theme === want, `pref=${JSON.stringify(p.pref)} os=${want} data-theme=${p.theme}`];
     });
 
     await shot('final');
@@ -884,8 +1268,9 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         await shot('wizard-real-done');
         await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.wizard-overlay button')).find(function(x){return x.textContent.trim()==='开始使用';}); if(b) b.click(); })()`);
         const connected = await waitFor('new runtime connected', `var dot=document.querySelector('.host-dot.on');
-          var l=document.querySelector('.host-label');
-          return {ok: !!dot && !!l && l.textContent.indexOf('runtime')>=0, detail: 'dot='+(dot?'on':'off')+' label='+(l?l.textContent.replace(/\\s+/g,' ').slice(0,50):'none')};`, 60_000);
+          var l=document.querySelector('.host-dot[role="img"]');
+          var t = l ? (l.getAttribute('aria-label')||'') : '';
+          return {ok: !!dot && t.indexOf('runtime')>=0, detail: 'dot='+(dot?'on':'off')+' label='+t.replace(/\\s+/g,' ').slice(0,50)};`, 60_000);
         const st = (await js(`window.hmh.getState().then(function(r){return JSON.stringify({mode:r.mode, runtimeEntry:r.runtimeEntry});})`)) as string;
         const p = JSON.parse(st) as { mode?: string; runtimeEntry?: string | null };
         const entryOk = (p.runtimeEntry ?? '').indexOf('.hmharness-global') >= 0;
@@ -896,10 +1281,11 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
     await shot('final');
   } else {
     /* ========== real:只读子集(不动真实会话) ========== */
-    await step('顶栏:runtime 版本与端口已显示(非 ?)', async () => {
-      return waitFor('host label', `var l=document.querySelector('.host-label');
-        var t = l ? l.textContent : '';
-        return {ok: t.indexOf('?') < 0 && t.indexOf('runtime') >= 0, detail: t.replace(/\\s+/g,' ').slice(0,60)};`, 15_000);
+    await step('连接状态:主栏状态点亮 + 读屏文本含 runtime 版本与端口(非 ?;技术细节不上主栏)', async () => {
+      return waitFor('host dot + a11y label', `var d=document.querySelector('.host-dot[role="img"]');
+        var t = d ? (d.getAttribute('aria-label')||'') : '';
+        var visible = (document.querySelector('.host-label')||{textContent:''}).textContent;
+        return {ok: !!d && d.classList.contains('on') && t.indexOf('?') < 0 && t.indexOf('runtime') >= 0 && visible.indexOf('runtime') < 0, detail: t.replace(/\\s+/g,' ').slice(0,60)};`, 15_000);
     });
     await step('会话列表:真实历史加载(数量>0)', async () => {
       return waitFor('sessions', `var n=document.querySelectorAll('.session-item').length;
@@ -915,38 +1301,44 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
       return w;
     });
     await step('Dock:Overview 真实数据(runtime 版本非无数据)', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='Overview';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="overview"]'); if(t) t.click(); })()`);
       return waitFor('overview', `var rows=[].slice.call(document.querySelectorAll('.dock-row'));
         var ver = rows.find(function(r){ return r.textContent.indexOf('runtime 版本')>=0; });
         return {ok: !!ver && ver.textContent.indexOf('无数据') < 0, detail: ver ? ver.textContent.replace(/\\s+/g,' ').slice(0,50) : 'no ver row'};`, 10_000);
     });
     await step('Dock:Diff 真实 git 状态(非加载中)', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='变更'||x.textContent==='Diff';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="diff"]'); if(t) t.click(); })()`);
       return waitFor('diff', `var p=document.querySelector('.diff-pane');
         var t = p ? p.textContent : '';
         return {ok: !!p && t.indexOf('加载中') < 0, detail: t.replace(/\\s+/g,' ').slice(0,60)};`, 15_000);
     });
     await step('Dock:Evidence 真实认知数据', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='证据'||x.textContent==='Evidence';}); if(t) t.click(); })()`);
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="evidence"]'); if(t) t.click(); })()`);
       return waitFor('evidence', `var rows=[].slice.call(document.querySelectorAll('.dock-row'));
         var mem = rows.find(function(r){ return r.textContent.indexOf('记忆层')>=0 || r.textContent.indexOf('Memory layers')>=0; });
         return {ok: !!mem && mem.textContent.indexOf('…') < 0, detail: mem ? mem.textContent.replace(/\\s+/g,' ').slice(0,50) : 'no row'};`, 15_000);
     });
-    await step('附件与目录入口:📎 上传 + 顶栏中/EN + 📁 浏览按钮存在', async () => {
-      await js(`(function(){ var t=[].slice.call(document.querySelectorAll('.dock-tab')).find(function(x){return x.textContent==='文件'||x.textContent==='Files';}); if(t) t.click(); })()`);
-      await waitFor('files tab', `var t=document.querySelector('.dock-tab.active');
-        return {ok: !!t && (t.textContent==='文件'||t.textContent==='Files'), detail: 'active='+(t?t.textContent:'none')};`, 5_000);
+    await step('附件与目录入口:上传 + ⋯ 更多菜单(语言切换入口)+ 浏览按钮存在', async () => {
+      await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="files"]'); if(t) t.click(); })()`);
+      await waitFor('files tab', `var t=document.querySelector('.dock-tab[data-tab="files"]');
+        return {ok: !!t && t.getAttribute('aria-selected')==='true', detail: 'selected='+(t?t.getAttribute('aria-selected'):'none')};`, 5_000);
       // real 模式 workspaces 请求走 runtime(冷启动后可能排队),放宽到 15s
       const ws = await waitFor('ws picker', `var w=document.querySelector('.ws-picker');
         return {ok: !!w, detail: w ? 'loaded' : 'workspaces not loaded yet'};`, mode === 'real' ? 15_000 : 6_000);
+      // 「上传文件」在输入区的「+」菜单里(蓝本 §5.12):打开菜单 → 找到该项(原 aria-label 保留)→ Esc 关闭
+      const up = await waitFor('composer menu upload item', `
+        ${openComposerMenu()}
+        var add=document.querySelector('[data-testid="composer-add"]'), it=${composerMenuItem('上传', 'Upload')};
+        return {ok: !!it, detail: 'upload-item='+(it?it.getAttribute('aria-label'):'none')+' addDisabled='+(add?String(add.disabled):'no add button')};`, 5_000);
+      await js(`(function(){ var el=document.activeElement; if (el) el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); })()`);
+      await waitFor('composer menu closed', `return {ok: !document.querySelector('[data-testid="composer-menu"]'), detail:'closed'};`, 3_000);
       const r = (await js(`(function(){
-        var up = document.querySelector('.composer button[aria-label*="上传"], .composer button[aria-label*="Upload"]');
-        var lang = document.querySelector('.lang-seg');
+        var lang = document.querySelector('[data-testid="more-menu-btn"]');
         var br = document.querySelector('.ws-picker button');
-        return JSON.stringify({up: !!up, lang: !!lang, browse: !!br});
+        return JSON.stringify({lang: !!lang, browse: !!br});
       })()`)) as string;
-      const p = JSON.parse(r) as { up: boolean; lang: boolean; browse: boolean };
-      return [p.up && p.lang && p.browse, `📎=${p.up} 中/EN=${p.lang} 📁=${p.browse}; ${ws[1]}`];
+      const p = JSON.parse(r) as { lang: boolean; browse: boolean };
+      return [up[0] && p.lang && p.browse, `upload=${up[0]}(${up[1]}) more-menu=${p.lang} browse=${p.browse}; ${ws[1]}`];
     });
     /* ========== real:真实任务端到端首验(发短任务→模型回复) ==========
        用户 glm-5.3 已配置;提示词约束直接回复。若 agent 请求审批,轮询里
@@ -957,14 +1349,14 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
         await sleep(400);
         await typeInto('.composer textarea', '请只回复两个字:收到(本次验收任务,不要使用任何工具,直接回复)');
         await sleep(200);
-        await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.composer button')).find(function(x){return x.textContent.trim()==='发送';}); if(b) b.click(); })()`);
+        await js(`(function(){ var b=[].slice.call(document.querySelectorAll('.composer button')).find(function(x){return x.textContent.trim()==='发送'||(x.getAttribute('aria-label')||'')==='发送';}); if(b) b.click(); })()`);
         const sent = await waitFor('user turn', `var t=document.querySelector('.turn.user');
           var s = (t && t.textContent) ? String(t.textContent) : '';
           return {ok: s.indexOf('收到')>=0 || s.indexOf('验收任务')>=0, detail: s.slice(0,30) || 'none'};`, 10_000);
         if (!sent[0]) return sent;
         const reply = await waitFor('assistant reply', `
-          var ap = document.querySelector('.approval-card button');
-          if (ap && ap.textContent.trim().indexOf('批准')>=0) ap.click();
+          var ap = ${APPROVE_BTN_JS};
+          if (ap && !ap.disabled) ap.click();
           var ts=[].slice.call(document.querySelectorAll('.turn')).filter(function(x){ return x.className.indexOf('user')<0 && x.className.indexOf('approval')<0 && x.className.indexOf('system')<0 && x.textContent.trim().length>0 && x.textContent.indexOf('回合')<0; });
           var sum = document.querySelector('.turn-sum');
           return {ok: ts.length>=1 && !!sum, detail: 'assistant='+ts.length+' sum='+(sum?sum.textContent:'none')+' first='+(ts[0]?ts[0].textContent.replace(/\\s+/g,' ').slice(0,40):'none')};
@@ -986,13 +1378,31 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real'): Promise<v
     await shot('final');
   }
 
-  finish();
+  await finish();
 }
 
-export function attachUiVerify(win: BrowserWindow): void {
+/** 主进程提供给验收的钩子。
+ *  chromeColor = 当前生效的 titleBarOverlay 配色与档位(控制条同色断言用)。 */
+export interface UiVerifyHooks {
+  chromeColor(): { color: string; tier: string; dark: boolean };
+  /** fake 模式专用:直接往 fake host 注入一帧事件(/api/fake/emit 测试钩子;真实 runtime 没有这个端点)。 */
+  fakeEmit?(sessionId: string, runId: string, kind: string, payload: Record<string, unknown>): Promise<boolean>;
+  /** fake 模式专用:直接调 fake host 的 HTTP 端点(GET /api/state、/api/fake/stats,POST /api/fake/reset;真实 runtime 没有 /api/fake/*)。调不到返回 null。 */
+  fakeRequest?(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>): Promise<unknown>;
+  /** 收尾用:停掉主进程 spawn 的 host。app.exit 不发 before-quit,不停的话 host 子进程还活着时浏览器进程的收尾会间歇卡住。 */
+  stopHost?(): Promise<void>;
+  /** UIVERIFY keysetup 专用:探测与密钥页外开换成计数替身(探测仍走真实代码并记下地址;密钥页只记 URL,不打开浏览器)。 */
+  stubKeySetup?(): { probes: string[]; opened: string[] };
+}
+
+export function attachUiVerify(win: BrowserWindow, hooks: UiVerifyHooks): void {
   const mode = process.env.HMH_DESKTOP_UIVERIFY_MODE === 'real' ? 'real' : 'fake';
+  // 渲染进程的报错与 React 警告转发到 stdout(驱动器只放行含 UIVERIFY 的行):页面脚本抛错时据此定位
+  win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    if (level >= 2) console.log(`UIVERIFY-CONSOLE[${level}] ${message.slice(0, 300)} (${sourceId.split(/[\\/]/).pop()}:${line})`);
+  });
   win.webContents.once('did-finish-load', () => {
     // 给 host 启动留时间;步骤内部各自轮询等待
-    setTimeout(() => { void runUiVerify(win, mode); }, 3_000);
+    setTimeout(() => { void runUiVerify(win, mode, hooks); }, 3_000);
   });
 }

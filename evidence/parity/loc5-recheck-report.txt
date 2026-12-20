@@ -1,0 +1,181 @@
+LOC-5 1:1 复核报告(虚拟机构建包;2026-12-09;深开鸿虚拟机内执行,导出时间 2026-12-09 22:44)
+======================================================================
+
+设备上的包(取证对象)
+  来源: 深开鸿虚拟机内从源码构建(sh apps/ohos/scripts/vm-build.sh,LOC-4 起在本机构建),含 LOC-3F / 3G / 3H / 3I 修复
+  bundle com.hmh.desktop.ohos · versionName 0.2.17 · targetVersion 23(API 23)· compatibleVersion 20 · compileSdkVersion 6.0.0.47(OpenHarmony, Release)
+  appProvisionType debug · 装机 2026-12-09 20:50:04 · entry.hap sha256 96c41f93aec7be3fc87c97b1832721d1664b3cf636afc06c7f3a74fd6549360d
+  (与 /data/local/tmp/hmh-vm-build/out/hmh-vm-signed.hap 字节相同 = LOC-3I 收官那版构建;FIX-42 的包是宿主机构建,二者源码只差 LOC-3F/3G/3H/3I 四处修复)
+  对照基准: evidence/parity/<界面>-light-windows.json(Windows,ui/apple-design bd0dff5 时导出,未动)
+
+取证态: 浅色 · 中文 · 演示态(hmhDemo 1 启动参数,prefs 不写),窗口配方 hmhWin 1150x680 冷启 + 同参热启 → p-root 1160x696;进法与 FIX-42 A / C 两节相同
+  (菜单 o17-open.mjs / 会话行菜单 o17-rclick.mjs 长按 / 浮层 parity-dump --shot --solid --panel / 设置页 o15-tab.mjs / 向导 hmhWizard hold|miss)。
+  唯一偏离: 本机 7788 有真实内核,向导「检测」页在虚拟机里停在「检测到已安装」帧而不是 FIX-42 的转圈帧(见下)。
+
+一、29 个界面 parity-diff(缺失 / 多余 / 顺序 / 名称 / 已登记 | 本次重导 还是 沿用)
+------------------------------------------------------------------------
+main                   | 0 / 0 / 0 / 0 / 10 | 本次重导
+title-menu             | 0 / 0 / 0 / 0 / 0 | 本次重导
+more-menu              | 0 / 0 / 0 / 0 / 0 | 本次重导
+workspace-menu         | 0 / 0 / 0 / 0 / 0 | 本次重导
+model-menu             | 0 / 0 / 0 / 0 / 0 | 本次重导
+session-menu           | 0 / 0 / 0 / 0 / 0 | 本次重导
+composer-menu          | 0 / 0 / 0 / 0 / 0 | 本次重导
+inspector-overview     | 0 / 0 / 0 / 0 / 2 | 本次重导
+inspector-files        | 0 / 0 / 0 / 0 / 0 | 本次重导
+inspector-diff         | 0 / 0 / 0 / 0 / 0 | 本次重导
+inspector-evidence     | 0 / 0 / 0 / 0 / 0 | 本次重导
+inspector-logs         | 0 / 0 / 0 / 0 / 0 | 本次重导
+inspector-remote       | 0 / 0 / 0 / 0 / 11 | 本次重导
+inspector-repos        | 0 / 0 / 0 / 0 / 21 | 本次重导
+settings-general       | 0 / 0 / 0 / 0 / 1 | 本次重导
+settings-appearance    | 0 / 0 / 0 / 0 / 1 | 本次重导
+settings-kernel        | 0 / 0 / 0 / 0 / 1 | 本次重导
+settings-approval      | 0 / 0 / 0 / 0 / 1 | 本次重导
+settings-providers     | 0 / 0 / 0 / 0 / 1 | 本次重导
+settings-about         | 0 / 0 / 0 / 0 / 4 | 本次重导
+palette                | 0 / 0 / 0 / 0 / 0 | 本次重导
+shortcuts              | 0 / 0 / 0 / 0 / 0 | 本次重导
+toast                  | 0 / 0 / 0 / 0 / 0 | 本次重导
+wizard-welcome         | 0 / 0 / 0 / 0 / 0 | 本次重导
+wizard-detect          | 0 / 0 / 0 / 0 / 9 | 沿用旧导出(FIX-42)
+wizard-select          | 0 / 0 / 0 / 0 / 3 | 本次重导
+wizard-install         | 0 / 0 / 0 / 0 / 8 | 本次重导
+wizard-config          | 0 / 0 / 0 / 0 / 6 | 本次重导
+wizard-done            | 0 / 0 / 0 / 0 / 1 | 本次重导
+
+未登记合计(逐行加总): 缺失 0 / 多余 0 / 顺序 0 / 名称 0 = 0 条;已登记合计 80 条(FIX-42 收官报告 29 行逐行加总同样是 80;它文末写的「已登记 69 条」是笔误)
+本次重导 28 个: main, title-menu, more-menu, workspace-menu, model-menu, session-menu, composer-menu, inspector-overview, inspector-files, inspector-diff, inspector-evidence, inspector-logs, inspector-remote, inspector-repos, settings-general, settings-appearance, settings-kernel, settings-approval, settings-providers, settings-about, palette, shortcuts, toast, wizard-welcome, wizard-select, wizard-install, wizard-config, wizard-done
+沿用旧导出 1 个: wizard-detect(FIX-42,2026-12-09 13:59 同步进工作区;见第二节说明)
+
+二、与 FIX-42 收官(fix42-closeout-report.txt)的对照
+------------------------------------------------------------------------
+- 未登记差异: 29 个界面全部 0 / 0 / 0 / 0,与 FIX-42 相同 → 没有退步,本棒零应用代码改动。
+- 已登记数逐界面相同: main 10 · inspector-overview 2 · inspector-remote 11 · inspector-repos 21 · wizard-config 6 · wizard-select 3 · wizard-install 8 · wizard-done 1 · settings-general/appearance/kernel/approval/providers 各 1 · settings-about 4 · 其余 0。
+- wizard-detect: 沿用 FIX-42 旧导出。原因(取证态不可达,不是退步): 这台虚拟机本机 7788 上就有真实内核,`hmhWizard hold` 停住的是「检测到已安装 hmharness v0.23.61 / 默认共享使用它(推荐) · http://127.0.0.1:7788 / 三单选 / 上一步·取消·下一步」帧 —— 与 Windows 基准同一形态,结构逐项一致(只差版本号 / 地址两处数据,以及深开鸿没有「用内置精简内核」单选这一 D-12 平台约束);FIX-42 当时设备上没有内核,拍的是「正在检测本机 hmh 内核…」转圈帧,known-diff 的 D-14 条目是按转圈帧登记的。本次拍到的那份跑 parity-diff 是 0 / 0 / 0 / 名称 5 / 已登记 2(5 条全是上面对齐错位 + 数据差异),且成品图含真实内核地址 http://127.0.0.1:7788(虽然是代码里的固定字符串,仍属内核地址)→ 不作为成品图;那份留在虚拟机 /data/local/tmp/loc5/detect-now-light{.json,-ohos.jpeg},不入库。要让转圈帧在这台机器上可达,需要 hmhWizard 再加一个「检测强制失败」档(改码),本棒未做,交监督者定。
+- wizard-install 的「已自动等待本机服务就绪… (n/60)」计数在 hold 下随 dump 时刻变(本次 2/60,FIX-42 是 1/60),属运行时数据,已被登记正则覆盖。
+
+三、成品图真实内核数据扫描
+------------------------------------------------------------------------
+- 29 份 ohos-<界面>-light.json 扫描真实数据模式(192.168.* 地址 / ghp_ / sk- / gh_ 令牌 / "token":"…" 字段): 除下面一条说明的 placeholder 外 0 命中
+- wizard-config 里唯一的 192.168.* 命中是 192.168.1.2 = 远程地址输入框的 placeholder「服务器地址(如 http://192.168.1.2:7788)」(I18n.ets:204 写死的示例文案,FIX-42 旧导出同有;Windows 基准的 dump 不含 placeholder;本机真实地址是 192.168.161.x)→ 不是真实数据
+- 127.0.0.1:7788 只出现在 inspector-remote 的远程页固定说明文案里(本次导出 1 处,FIX-42 旧导出同页同样 1 处,Windows 基准同有)→ 说明文字,不是内核数据
+- 成品图 29 张: 28 张本次重拍;wizard-detect 沿用 FIX-42 那张(转圈帧,无地址)。本次拍到但弃用的 detect「检测到已安装」帧含 http://127.0.0.1:7788,不入库
+- 会话 id(web-xxxxxx)是演示态新建会话的本地占位 id,与 FIX-42 登记口径相同,不是真实会话
+- 演示态经启动参数进入(hmhDemo 1),全程未读写真实地址 / 令牌;向导流程前后读 hmh_store 核对 baseUrl / token / wizardDone 三键未变
+
+四、深色总览 / 英文总览 与 浅色中文逐项对照(evidence/parity/ohos-main-dark.json、ohos-main-light-en.json)
+------------------------------------------------------------------------
+配方同 main(hmhDemo 1 + hmhWin 1150x680 冷启 + 同参热启 + parity-dump --open 会话行),只加 --ps hmhTheme dark / --ps hmhLocale en(+ --en)。
+- 深色 vs 浅色中文: 区域 7=7、逐项 53 项 role 相同、bounds 逐项相同、名称相同 53 / 不同 0 → 差异只有颜色(dump 不记颜色,颜色差在像素层,本次未量)。
+- 英文 vs 浅色中文: 区域 7=7、逐项 role / 数量结构差异 0;名称不同 36 条全是界面文案翻译(逐条见下);bounds 差异 15 处: 12 处是文案变宽把右侧节点横向推开(最大 |Δx| 26,最大 |Δw| 36,y 与高度相同),另 3 处是文字本身造成的高度 / 推移:
+    · toolbar[3] 会话标题「新会话」两边同名,x 差 22 = 左侧「New session」按钮比「新建会话」宽 22;
+    · composer[1] 任务输入框高 44→58 = 英文脚注「Enter to send · Shift+Enter for a new line」长一行换行;
+    · inspector-overview[14] 说明文字高 18→36 = 英文说明长一倍换行。
+  → 除文字(及其引起的宽高)外无别的差异。注意: 演示态种子会话标题 / 流区正文是 DemoRuntime.ets 写死的中文数据,英文界面里仍是中文(数据,不是 UI 文案)。
+- 英文名称差异 36 条(「中文」→「English」):
+    toolbar[0] button 「收起侧栏」→「Collapse sidebar」
+    toolbar[1] button 「新建会话」→「New session」
+    toolbar[2] button 「选择工作区」→「Pick workspace」
+    toolbar[4] button 「会话操作」→「Session actions」
+    toolbar[5] button 「演示模式」→「Demo mode」
+    toolbar[6] img 「已连接」→「Connected」
+    toolbar[8] button 「收起上下文」→「Collapse context」
+    toolbar[9] button 「设置」→「Settings」
+    toolbar[10] button 「更多」→「More」
+    sidebar[0] textbox 「搜索会话…」→「Search sessions…」
+    sidebar[1] button 「按状态过滤会话」→「Filter sessions by status」
+    sidebar[3] button 「demo 3 个会话」→「demo 3 sessions」
+    stream[6] button 「拷贝代码」→「Copy code」
+    stream[8] text 「1 回合 · 1 次工具」→「1 turns · 1 tool calls」
+    composer[0] button 「添加附件」→「Add attachment」
+    composer[1] textbox 「任务输入」→「Task input」
+    composer[2] button 「发送」→「Send」
+    composer[3] text 「Enter 发送 · Shift+Enter 换行」→「Enter to send · Shift+Enter for a new line」
+    inspector-tabs[0] tab 「总览」→「Overview」
+    inspector-tabs[1] tab 「文件」→「Files」
+    inspector-tabs[2] tab 「变更」→「Changes」
+    inspector-tabs[3] tab 「证据」→「Evidence」
+    inspector-tabs[4] tab 「日志」→「Logs」
+    inspector-tabs[5] tab 「远程」→「Remote」
+    inspector-tabs[6] tab 「仓库」→「Repos」
+    inspector-overview[0] text 「运行时」→「Runtime」
+    inspector-overview[1] text 「host 状态」→「Host state」
+    inspector-overview[2] text 「已连接」→「Connected」
+    inspector-overview[3] text 「runtime 版本」→「Runtime version」
+    inspector-overview[5] text 「模式」→「Mode」
+    inspector-overview[7] text 「会话」→「Session」
+    inspector-overview[8] text 「会话数」→「Sessions」
+    inspector-overview[10] text 「当前会话」→「Current session」
+    inspector-overview[12] text 「运行状态」→「Run state」
+    inspector-overview[13] text 「已完成」→「Completed」
+    inspector-overview[14] text 「工具轨迹默认折叠;证据缺失显示"无数据",不假填 0。」→「Tool traces are collapsed by default; missing evidence shows "No data", never a fake 0.」
+
+五、检查器位置对比(.hm-tmp/zk-insp-bounds.mjs <win> <ohos> <region> 4,与 FIX-42 C 节同一命令)
+------------------------------------------------------------------------
+| 页签 | 在 ±4 内 | 结论 |
+| overview | 14/15 | 超差 1 = 会话 id 按钮宽差 -5(x差 5),与 FIX-42 相同 |
+| files | 9/9 | 超差 0 |
+| diff | 9/9 | 超差 0 |
+| evidence | 18/18 | 超差 0 |
+| logs | 3/3 | 超差 0 |
+| remote | 4/13 | 超差或单端 9 = O3-16 登记的 D-4/D-5 平台差异(远程页深开鸿是通栏行,Windows 是紧凑两列),与 FIX-42 相同 |
+| repos | 0/21 | 超差或单端 21 = O3-16 登记的 D-10 平台差异(仓库页两端形态不同),与 FIX-42 相同 |
+七页的 role+bounds 与 FIX-42 旧导出(/data/local/tmp/loc5/old)逐项比较全部相同 → 虚拟机构建包在检查器位置上与宿主机构建包没有差别。
+
+六、结论
+------------------------------------------------------------------------
+- 29 界面 parity-diff 未登记 0 条,已登记 80 条逐界面与 FIX-42 相同;深色 / 英文总览只差颜色与文字;检查器 bounds 与 FIX-42 相同。
+- 虚拟机构建(target API 23,含 LOC-3F/3G/3H/3I)相对 FIX-42 收官时的宿主机构建包: 没有退步。本棒没有改应用代码、没有重新构建。
+- 本棒代码改动只有一处: scripts/parity-diff.mjs 的命令行入口判定改成跨平台写法(与 parity-map.mjs 相同;LOC-5 会话 1 发现,会话 2 按监督者要求对齐操作数顺序)。
+- 偏好变化(如实): 开工态 wizardDone=false / locale=zh;取证后 wizardDone=true(wizard-done 页经 install 就绪 → adoptLocalKernel → markLocalKernelSeen 的正常流程写入)、locale 曾被 hmhLocale en 调试通道写成 en,已用 hmhLocale zh 走应用自己的 saveLocale 链路恢复为 zh。theme=light、baseUrl、token 未变。
+
+======================================================================
+监督者复核与更正(宿主机,2026-12-09 23:20;只追加,上面执行者写的正文未改)
+======================================================================
+A. 独立复算(与第一节一致)
+   - 宿主机上对 29 个 Windows 基准逐个跑 scripts/parity-diff.mjs: 缺失 0 / 多余 0 / 顺序 0 / 名称 0,已登记合计 80,逐界面与第一节相同。
+   - 单测(宿主机) apps/ohos/tests 482/482。突变对照: 把 apps/ohos/scripts/parity-map.mjs 或 scripts/parity-diff.mjs 的入口判定换回上一版写法,
+     apps/ohos/tests/parity-dump-cli.test.ts 第 1、2 条变红;第 3、4 条在新旧写法下都绿(Windows 上旧写法也能触发主流程)= 这两条目前没有判别力,另行处理。
+
+B. 成品图抽查发现的 1:1 缺口(执行者未报;parity-diff 也没报,因为这些界面的基准只比各自的菜单区域和锚点)
+   下面 12 个界面的新导出里,输入区「+」菜单(p-menu-composer,3 项)和本界面的菜单 / 浮层同时在界面上:
+     more-menu、session-menu、title-menu、palette、shortcuts、toast、
+     settings-general、settings-appearance、settings-kernel、settings-approval、settings-providers、settings-about
+     (成品图里前 6 个可见;设置页的被设置面板盖住,结构里在。)
+   原因: 这 12 个界面是在导出 composer-menu 之后、没有重启应用时导的。深开鸿端的「+」菜单是自绘的条件子节点
+   (apps/ohos/entry/src/main/ets/components/Composer.ets 的 menuOpen),只有再点「+」或点菜单项才关:
+     · 点菜单外面不关(没有遮罩;Index.ets 的透明遮罩只在 anyMenuOpen() 为真时出现,而它不含「+」菜单);
+     · Esc 不关(Index.ets 的 closeTopLayer / closeAllLayers 里没有这一层);
+     · 开着它再开工作区 / 标题 / 更多等菜单或命令面板、设置,它也不关 → 同屏两个菜单。
+   Windows 端的 Menu(apps/desktop/renderer/src/ui/Menu.tsx)有遮罩(外面按下即关)、Esc 层、窗口失焦 / 缩放关闭,不会出现两个菜单同屏。
+   监督者 2026-12-09 23:08 在虚拟机上实测(演示态冷启 + 点会话行「新会话」,与导出同一配方;每步 dumpLayout):
+     d1 点「+」→ p-menu-composer [397,597][597,673]
+     d2 Esc(uitest keyEvent 2070)→ 仍在
+     d3 点标题「▾」→ p-menu-workspace [250,108][514,190] 与 p-menu-composer 同屏(证据图 loc5-stray-composer-menu-two-menus.jpeg,
+        sha256 17f4b7f8a3d0718cde805a59d1fbc9edf10401df0a675b00ffbe7664f39fd3e8)
+     d4 Esc → 工作区菜单关了,「+」菜单还在(证据图 loc5-stray-composer-menu-after-esc.jpeg,
+        sha256 e26cc1efa7110a0b61dccd116ce6489749e964d715c8f56e6c4212beb64323b3)
+     d5 点空白处 → 还在;d6 再点「+」→ 关。
+     对照: 同一台机器上 Esc 能关掉工作区菜单(d4),说明按键注入有效;「+」菜单关不掉是应用的行为。
+     (仪器更正: uitest uiInput keyEvent Escape 是无效参数、键并没有发出去,必须用数字键码;早先几轮「Esc 没关掉 X」是仪器问题。)
+   归属: 这是 O3-17 之前就有的缺口(自绘「+」菜单一直没有遮罩和 Esc),不是虚拟机构建包的退步
+     (这个包的源码只比 FIX-42 多 LOC-3F / 3G / 3H / 3I,都没改 Composer.ets)。
+   处理: 这 12 个界面的新导出不入库,仓库里仍是 FIX-42 的导出;修复「+」菜单的关闭行为后在虚拟机构建包上重导这 12 个界面。
+     第一节里这 12 行的数字出自这次未入库的导出(拉回件留在宿主机 .hm-tmp/vm-line/pull-20261209T144837,不入库)。
+
+C. 入库的部分
+   - 入库的 16 个界面的新导出: main、inspector-overview / files / diff / evidence / logs / remote / repos、
+     wizard-welcome / select / install / config / done、model-menu、workspace-menu、composer-menu;成品图监督者逐张看过,没有多余的菜单。
+   - 深色总览(ohos-main-dark.json)与英文总览(ohos-main-light-en.json)随本棒入库。wizard-detect 沿用 FIX-42 的导出(见第二节)。
+   - 代码改动只有 apps/ohos/scripts/parity-map.mjs、scripts/parity-diff.mjs 的入口判定和新增的 apps/ohos/tests/parity-dump-cli.test.ts。
+
+D. 对「没有退步」的结论
+   就结构对比(parity-diff + 检查器位置 + 深色 / 英文总览)成立。但「+」菜单关不掉是本棒新发现的 1:1 缺口,修复另起一棒,
+   不在这份报告的「无退步」结论之内。
+
+E. 后续(2026-12-10 监督者补记)
+   「+」菜单已由 LOC-3J 挪到 Index 根层并纳入浮层体系(点外面 / Esc / 开别的菜单都会关),设备自检 10 / 10。
+   第二节扣下的 12 个界面(more-menu、session-menu、title-menu、palette、shortcuts、toast、settings × 6)连同 composer-menu
+   已在修复后的虚拟机构建包上重导入库,stray-menu.cjs = 0 / 30;13 张成品图监督者逐张看过。经过见
+   evidence/ohos/v7/RESUME-STATE-V7.md 的「LOC-3J 结果」与「LOC-3Jb 结果」。

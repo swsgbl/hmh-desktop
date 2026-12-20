@@ -1,0 +1,120 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "Overview",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Files",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Diff",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Evidence",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Logs",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Remote",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Repos",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-logs",
+      "items": [
+        {
+          "role": "text",
+          "name": "Logs",
+          "bounds": [
+            817,
+            104,
+            30,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Run logs (runtime line stream, last 200)",
+          "bounds": [
+            817,
+            130,
+            219,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "(no logs yet — they accumulate as tasks run)",
+          "bounds": [
+            829,
+            161,
+            273,
+            16
+          ]
+        }
+      ]
+    }
+  ]
+}

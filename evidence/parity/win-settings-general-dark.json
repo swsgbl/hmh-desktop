@@ -1,0 +1,210 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "通用",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "外观",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "内核",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "审批",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "模型服务",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "关于",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-general",
+      "items": [
+        {
+          "role": "text",
+          "name": "通用",
+          "bounds": [
+            298,
+            102,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "语言",
+          "bounds": [
+            306,
+            138,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "语言",
+          "bounds": [
+            743,
+            134,
+            111,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "中文",
+          "bounds": [
+            745,
+            136,
+            44,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "English",
+          "bounds": [
+            791,
+            136,
+            61,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter 键行为",
+          "bounds": [
+            306,
+            174,
+            74,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "Enter 键行为",
+          "bounds": [
+            666,
+            170,
+            188,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "发送",
+          "bounds": [
+            668,
+            172,
+            44,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "换行(Ctrl+Enter 发送)",
+          "bounds": [
+            714,
+            172,
+            138,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "减弱动效",
+          "bounds": [
+            306,
+            210,
+            52,
+            16
+          ]
+        },
+        {
+          "role": "switch",
+          "name": "减弱动效",
+          "bounds": [
+            816,
+            207,
+            38,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "减少透明度",
+          "bounds": [
+            306,
+            246,
+            65,
+            16
+          ]
+        },
+        {
+          "role": "switch",
+          "name": "减少透明度",
+          "bounds": [
+            816,
+            243,
+            38,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

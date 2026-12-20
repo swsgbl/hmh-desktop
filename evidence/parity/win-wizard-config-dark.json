@@ -1,0 +1,55 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "配置模型 Provider",
+          "bounds": [
+            302,
+            323,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "text",
+          "name": "发送任务前,runtime 需要至少一个可用的模型 Provider。密钥写入全局配置 ~/.hmharness(与 CLI 共享,界面只显示末四位)。",
+          "bounds": [
+            314,
+            370,
+            531,
+            34
+          ]
+        },
+        {
+          "role": "button",
+          "name": "上一步",
+          "bounds": [
+            292,
+            443,
+            77,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "取消",
+          "bounds": [
+            371,
+            443,
+            52,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

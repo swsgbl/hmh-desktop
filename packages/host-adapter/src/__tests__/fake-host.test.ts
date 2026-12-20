@@ -65,6 +65,30 @@ test('fake host: SSE 流只发合法 EventEnvelope(event: hmh)', async () => {
   }
 });
 
+test('fake host: rename 往返(与 hmharness 同形:200 回显标题,未知会话 404,空标题 400)', async () => {
+  const host = await startFakeHost({ token: 'tok-123', quiet: true });
+  const base = `http://127.0.0.1:${host.port}`;
+  const post = (path: string, body: unknown): Promise<Response> =>
+    fetch(base + path, { method: 'POST', headers: { 'x-hmh-key': 'tok-123', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    // 先跑一个任务,让 runtime 认识这个会话
+    assert.equal((await post('/api/task', { text: 'hi', sessionId: 'sess-r', mode: 'ask' })).status, 200);
+    const ok = await post('/api/sessions/sess-r/rename', { title: '季度复盘' });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { ok: true, title: '季度复盘' });
+
+    const missing = await post('/api/sessions/nope/rename', { title: 'x' });
+    assert.equal(missing.status, 404);
+    const empty = await post('/api/sessions/sess-r/rename', { title: '' });
+    assert.equal(empty.status, 400);
+
+    const list = (await (await fetch(`${base}/api/sessions`, { headers: { 'x-hmh-key': 'tok-123' } })).json()) as { sessions: Array<{ id: string; title: string }> };
+    assert.equal(list.sessions.find((s) => s.id === 'sess-r')?.title, '季度复盘');
+  } finally {
+    await host.close();
+  }
+});
+
 test('fake host: 未知路由 404 + 结构化错误', async () => {
   const host = await startFakeHost({ token: 'tok-123', quiet: true });
   try {

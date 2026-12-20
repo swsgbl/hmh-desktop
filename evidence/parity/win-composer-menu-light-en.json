@@ -1,0 +1,45 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-composer",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "Reference a workspace file",
+          "bounds": [
+            293,
+            546,
+            229,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Upload files",
+          "bounds": [
+            293,
+            568,
+            229,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Choose folder",
+          "bounds": [
+            293,
+            590,
+            229,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

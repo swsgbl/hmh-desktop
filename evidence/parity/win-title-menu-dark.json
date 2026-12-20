@@ -1,0 +1,45 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-title",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "重命名…",
+          "bounds": [
+            219,
+            47,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "导出 Markdown",
+          "bounds": [
+            219,
+            69,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "归档(可恢复)",
+          "bounds": [
+            219,
+            102,
+            190,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

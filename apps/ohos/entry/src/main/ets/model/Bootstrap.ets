@@ -6,7 +6,7 @@
 // 探测结果经 AppStorage('firstRunOutcome') 广播给 Index(Wizard/横幅)。
 import { AppStore } from '../model/AppStore'
 import { ApiClient } from '../net/ApiClient'
-import { reduceProbe, ProbeOutcome } from '../model/FirstRun'
+import { reduceProbe, ProbeOutcome, bootstrapPlan } from '../model/FirstRun'
 
 const BOOTSTRAP_MAX_TRIES = 10
 
@@ -20,9 +20,13 @@ function probeLocalWeb(): Promise<boolean> {
 
 export function bootstrapAfterPrefs(): void {
   const store = AppStore.get()
-  if (store.baseUrl === '') {
-    // v6.1: 首启智能检测(无配置才探测;有配置走 keep 路径不打扰)
-    firstRunProbe()
+  const plan = bootstrapPlan(store.isDemo(), store.baseUrl)
+  console.info('bootstrap: plan=' + plan)
+  if (plan === 'demo') {
+    // FIX-20: 首启(未配置)与演示模式走同一条初始化 —— startSse('') 的演示分支连本地假宿主并置 hostState=ready,
+    // 工具栏「● 已连接」与检查器「Host state: Connected / fake-0.0.0」同源(Windows 两处一致)。
+    // enterDemo 已 startSse 过时这里重连一次(幂等, 仅多一次假宿主订阅), 不写 prefs / 不探真实内核。
+    store.startSse('')
     return
   }
   let tries = 0
@@ -32,6 +36,7 @@ export function bootstrapAfterPrefs(): void {
       console.info(`bootstrap: runtime reachable (try ${tries}), starting global SSE`)
       store.startSse('')
     }).catch((e: object) => {
+      store.markHostUnreachable('unreachable: ' + JSON.stringify(e).slice(0, 120))
       if (tries >= BOOTSTRAP_MAX_TRIES) {
         console.info('bootstrap: giving up after ' + tries + ' tries: ' + JSON.stringify(e).slice(0, 100))
         return

@@ -1,0 +1,73 @@
+# O3-13 已登记差异(每行一条正则, 对整条差异行匹配; 行内 # 后写理由)
+# 规则: 只有「数据内容」造成的差异才能登记 —— 会话标题 / 会话 id / 运行时数值 / 流区消息内容 / 当前状态。
+# 可见文字与无障碍标签的措辞差异不登记, 改深开鸿侧对齐 Windows; 缺元素 / 多元素 / 顺序不同写 RESUME 等监督者定。
+
+# ---- 运行时 / 连接态(端口、版本是 fake host 的数据) ----
+toolbar 名称 img 「已连接 · runtime .+」 # Windows 的 <img alt> 带运行时版本与端口(数据); 深开鸿是 Circle 连接点, dump 无 a11y, 名字取表「已连接」
+
+# ---- 工具栏标题 = 当前会话标题(数据) ----
+toolbar 名称 text 「.+」→「.+」 # 工具栏中间是当前会话标题(两端打开的会话不同: Windows web-mx88j5z7「新会话」 vs 深开鸿演示态)
+
+# ---- 模型名(当前选中的 provider/model 是数据) ----
+toolbar 名称 button 「fake-m」→「.+」 # 模型按钮文字 = 当前模型名(数据); FIX-22 后工具栏 11=11 逐项同名, 徽章不再冒出
+
+# ---- 侧栏: 工作区名 / 会话数 / 会话标题 / 会话 id(数据) ----
+sidebar 名称 button 「demo \d+ 个会话」→「demo \d+ 个会话」 # 会话计数(演示态数据集不同: 1 vs 3)
+sidebar 名称 button 「(新会话|演示: .+) \d{4}-\d\d-\d\d \d\d:\d\d」→「(新会话|web-[^ ]+) \d{4}-\d\d-\d\d \d\d:\d\d」 # 会话行 = 标题 + 日期时间(数据)
+sidebar 名称 button 「(收藏置顶|导出会话|归档会话|删除会话) [\w-]+( 为 Markdown)?(\(移入回收站\))?」→「(收藏置顶|导出会话|归档会话|删除会话) [\w-]+( 为 Markdown)?(\(移入回收站\))?」 # D-16 平台差异: 会话行悬停按钮只在悬停 / 长按时挂载, 同一组操作在行菜单里; 按钮名 = 动作 + 会话 id(数据), 与 D-16 登记行同根因
+sidebar 缺失 button 「(归档会话|删除会话) [\w-]+(\(移入回收站\))?」→「」 # D-16 平台差异: 会话行悬停按钮只在悬停 / 长按时挂载, Windows 那张 dump 出 3 个, 深开鸿没有对应项 → 缺失; 同一组操作在行菜单里
+sidebar 名称 button 「((收藏置顶|导出会话|归档会话|删除会话) [\w-]+.*|(新会话|演示: .+) \d{4}-\d\d-\d\d \d\d:\d\d)」→「(新会话|演示: .+) \d{4}-\d\d-\d\d \d\d:\d\d」 # D-16 平台差异(2026-12-06 登记): 会话行悬停按钮只在悬停 / 长按时挂载, 同一组操作在行菜单里; Windows 那张把 3 个悬停按钮也 dump 了, 对齐算法把它们与深开鸿的会话行配成对(3 条名称差异), 不是措辞差异
+
+# ---- 流区: 消息内容是数据(两端打开的会话不同; FIX-22 后演示态种子会话 9=9 与 Windows 同序同名, 只剩正文文字差异) ----
+stream 名称 text 「.+」→「.+」 # 消息正文(数据)
+
+# ---- 检查器总览: 会话数 / 当前会话 id(数据) ----
+# (FIX-23 2026-12-06 删「运行状态」那条: 任务结束后两端都是「已完成」, 不再是数据差异; 运行状态措辞若不同 = 真差异)
+inspector-overview 名称 text 「\d+」→「\d+」 # 会话数(数据集不同)
+inspector-overview 名称 button 「[\w-]+」→「[\w-]+」 # 当前会话 id(数据; 两端都是 button, FIX-22 前深开鸿是 text)
+
+# ---- 侧栏过滤按钮 aria-label 带当前过滤状态 ----
+sidebar 名称 button 「按状态过滤会话:.+」→「按状态过滤会话」 # Windows aria-label 带当前过滤值「:全部」; dump 无 a11y, 表值不带状态
+
+# ---- O3-15 设置页 ----
+settings-about 名称 text 「v[\d.]+」→「v[\d.]+」 # 版本号是数据(Windows 基准是 verify 假宿主的 v44.7.0, 深开鸿是自身版本号); 字段与顺序一致
+
+
+# ---- O3-15 向导(D-12/D-13 平台差异: 深开鸿设备不能跑 npm / 本机无内核, 选项与路径必然不同) ----
+wizard 名称 button 「下载安装完整 hmh CLI\(推荐\).+」→「在本机安装 hmh 内核\(推荐\).+」 # D-12: Windows 从 npm registry 装 CLI; 深开鸿在本机装精简内核, 选项一文字与说明必然不同(平台约束, 同一位置同一角色)
+wizard 名称 button 「使用内置精简内核 .+」→「连接电脑\(远程模式\).+」 # D-13: Windows 第二项是内置内核; 深开鸿第二项是远程连接(设备上「内置内核」即第一项), 结构同位同角色
+wizard 名称 text 「默认使用全局配置 ~\/\.hmharness.+」→「默认使用全局配置 \/data\/local\/home\/\.hmharness.+」 # HMH_HOME 路径是平台数据(~ vs /data/local/home), 句式其余逐字相同
+
+wizard 名称 heading 「正在安装 hmh CLI…」→「正在安装 hmh 内核…」 # D-12 安装页标题: Windows 装 CLI, 深开鸿装内核(平台约束, 同位同角色)
+wizard 名称 text 「未检测到 hmh CLI,已自动开始安装」→「.+」 # D-12 安装页说明: Windows 自动 npm 安装; 深开鸿需先下载离线包再粘贴命令(平台约束)
+wizard 名称 text 「npm install @hmharness/cli → .+」→「命令会:安装 hmh 内核 → .+」 # D-12 安装命令说明: npm vs 离线脚本(平台约束)
+wizard 名称 text 「检查 npm….+」→「已自动等待本机服务就绪….+」 # D-12 进度行: npm 检查 vs 服务就绪轮询(平台约束)
+wizard 名称 button 「演示模式」→「复制」 # D-12 同位钮: Windows 跳演示; 深开鸿复制终端命令(平台约束, 同 role 同位)
+
+wizard 名称 heading 「配置模型 Provider」→「配置远程模式」 # D-13 配置页: Windows 基准 = 安装成功后配 Provider(深开鸿本机无内核, 安装页永不就绪, 该形态不可达); 深开鸿能到的 config = 远程模式表单(同位 heading)
+wizard 名称 text 「发送任务前,runtime 需要至少一个可用的模型 Provider。.+」→「填写电脑上 hmh 的地址与令牌。.+」 # D-13 同上, 配置页说明文字随形态不同
+
+
+# ---- FIX-28 随包字体许可(深开鸿随包 JetBrains Mono, Windows 随包 Inter; 随包字体许可, 平台差异) ----
+settings-about 名称 button 「Inter\(SIL Open Font License 1\.1\)」→「JetBrains Mono\(SIL Open Font License 1\.1\)」 # 随包字体许可, 平台差异: Windows 随包 Inter, 深开鸿随包 JetBrains Mono(系统西文字体已是 Inter, 不随包)
+settings-about 名称 text 「字体与图标随应用本地打包,不从网络加载。」→「等宽字体 JetBrains Mono 与图标随应用本地打包.+界面西文与中文字体由系统提供。」 # 随包字体许可, 平台差异: 说明文字如实写明随包的是什么
+settings-about 名称 button 「Inter \(SIL Open Font License 1\.1\)」→「JetBrains Mono \(SIL Open Font License 1\.1\)」 # 随包字体许可, 平台差异(英文界面同上)
+settings-about 名称 text 「Fonts and icons are bundled locally;.+」→「The monospace font JetBrains Mono and the icons are bundled locally.+」 # 随包字体许可, 平台差异(英文界面)
+# FIX-31: 向导 detect / install / config 三页的 Windows 基准帧在深开鸿不可达(本机无 hmh 内核 → 检测页永远「未检测到」/ 安装页永不就绪 / 不会进「配置模型 Provider」), 结构差逐条登记如下(布局规则已按 Windows 对齐, 见 fix31-bounds-report.txt)
+wizard 名称 text 「检测到已安装 hmharness v0\.0\.0-.+」→「正在检测本机 hmh 内核…」 # D-14 检测页: Windows 基准 = 检测到已安装(两行结果 + 三单选 + 下一步); 深开鸿本机无内核, 只能停在「正在检测…」转圈帧(700ms 后自动进选择页, hold 钩子停住), 「检测到已安装」形态在设备上不可达
+wizard 名称 button 「(使用它\(默认勾选\)|仍要下载新版)」→「(上一步|取消)」 # D-14 同上: 基准帧的三个单选在深开鸿转圈帧里不存在, 同位配对错位
+wizard (缺失|多余) (text|group|button) 「(默认共享使用它\(推荐\).+|检测|用内置精简内核)」→「」 # D-14 同上: 检测到已安装帧独有的结果说明 / 单选组 / 第三单选, 深开鸿不可达
+wizard 缺失 button 「改用内置精简内核」→「」 # D-12 安装页: Windows 有「改用内置精简内核」次要钮(深开鸿无内置内核可切)
+wizard 多余 text 「」→「D=\$\(ls /storage/media/.+」 # D-12 安装页: 深开鸿需在浏览器下载离线包后粘贴终端命令(平台约束, Windows 是 npm 自动安装)
+wizard 多余 button 「」→「停止等待」 # D-12 安装页: 深开鸿点「开始等待」后进入服务就绪轮询, 钮变「停止等待」(Windows 是 npm 进度, 无此钮)
+wizard (多余|名称) textbox 「」→「(服务器地址\(如 http://.+|令牌\(留空=保留已存令牌\))」 # D-13 配置页: 深开鸿能到的 config = 远程模式表单(地址 + 令牌两框), Windows 基准帧「配置模型 Provider」无这两框
+wizard 多余 text 「」→「远程模式:共享电脑上 HMH_HOME 的全部配置、密钥与会话。」 # D-13 同上, 远程模式说明行
+wizard (多余|名称) button 「」→「保存并继续」 # D-13 同上, 远程表单的提交钮(Windows 基准帧的 Provider 表单无提交钮)
+wizard 缺失 button 「(上一步|取消|下一步)」→「」 # D-14 检测页: 基准帧底部三钮(上一步/取消/下一步)在转圈帧里是上一步/取消两钮(无「下一步」), 同名钮已被上面的单选错位规则配走, 剩余按缺失登记
+\[settings-[a-z]+-light\] settings-tabs 多余 button 「」→「关闭设置」 # FIX-32: 设置页关闭钮(Windows SettingsPanel.tsx L112 .icon-btn aria-label=closeAria, 平时透明)——Windows 导出的 a11y 树不收透明底色的尾钮(同 FIX-33 工具栏尾钮口径差), 深开鸿显式导出; 深开鸿实测 [834,43,36,36] 与 Windows × 中心 x≈852 同位
+# ---- O3-16 远程 / 仓库页(D-4 / D-5 / D-10 平台差异; Windows 基准 win-inspector-remote / repos 是真实宿主态拍的: remoteWebStatus 是 desktop-only IPC, fake host 没有该端点, 没有演示态基准) ----
+inspector-remote 名称 text 「运行中\(v[\d.]+\)」→「运行中\(vfake-[\d.]+\)」 # 运行时版本号是数据(Windows 基准真宿主 v0.23.60, 深开鸿演示态 fake-0.0.0)
+inspector-remote 名称 text 「.+」→「启动 / 停止远程访问,请在运行内核的电脑上操作。」 # D-10: 内核运行在电脑上, 深开鸿只是客户端, 内核没有向远程客户端提供启停接口; 两个按钮的位置改为同高说明行(对照表 §2 D-10)
+inspector-remote (缺失|多余|名称) .+ # D-4 / D-10: Windows 有「开机自启」行 + 「停止远程访问」「启用自启(登录即在线)」钮 + 手机地址按钮(真宿主 LAN IP), 深开鸿无登录项机制(D-4)、按钮改说明行(D-10); 4 条 note 文案逐字相同
+inspector-remote 缺失 button 「http://[\d.]+:\d+」→「」 # 手机地址是数据(Windows 基准真宿主 <真宿主地址>); 深开鸿演示态假运行时不提供该地址, 行不显示
+inspector-repos .+ # D-5: 仓库(Forge)面板依赖运行主机上的 gh / ag 命令行(Windows 桌面主进程调用); 深开鸿页签保留, 给出说明性空状态。Windows 基准是真实 gh 登录态(21 项), 演示态给不出

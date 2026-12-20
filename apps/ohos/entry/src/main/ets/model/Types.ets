@@ -4,6 +4,8 @@
  * 注意:ArkTS 严苛模式——只用接口/类,不用 any,不用字面量推类型
  */
 import { TurnItemsState, initialTurnItems } from './TurnItems'
+import { StreamItem } from './StreamItems'
+import { WaitState } from './RunFeedback'
 
 // ---------- /api/state ----------
 export interface WorkspaceInfo {
@@ -27,7 +29,9 @@ export interface StateObj {
   workspace: WorkspaceInfo | null
   daemonVersion: string
   providers?: object[]
+  providersDetail?: object[]   // O3-8: 带 keyTail/hasKey 的 provider 明细(模型服务页)
   settings?: object
+  approval?: string   // FIX-3 B10: settings.approval('ask'|'auto'), Windows App.tsx L391
 }
 
 // ---------- /api/sessions ----------
@@ -136,11 +140,13 @@ export type RunEventKind =
   | 'run.completed'  // final 或信封
   | 'run.failed'     // error 或信封
   | 'delta'          // 流式增量
+  | 'thinking'       // LOC-F3b(Windows WFB1): 思考增量(delta 帧 kind / k = reasoning), 与正文分开存、分开渲染
   | 'line'           // 终端行
   | 'tool.started'   // tool 或信封
   | 'tool.completed' // toolResult 或信封
   | 'approval.required'
   | 'approval.done'
+  | 'artifact.created'  // v7 O3-10: 交付物(Windows App.tsx L245)
   | 'queued'
   | 'ignored'
 
@@ -152,6 +158,7 @@ export interface RunEvent {
   name: string          // 工具名/审批名,无则空
   text: string          // delta chunk / final text / line text / error message
   extra: object         // 原始 data 透传(按需取字段)
+  inView: boolean        // FIX-17 ②: 事件会话 === 当前会话(或无 sid); false → 不归并进 items(Windows App.tsx L178)
 }
 
 // ---------- 聊天 UI 状态(归约产物) ----------
@@ -181,7 +188,20 @@ export interface ChatState {
   lastEventSeq: number     // 已见最大 SSE seq(重连 Last-Event-ID)
   seenEventIds: Set<string>
   turnItems: TurnItemsState  // v2: 工具卡/交付物卡/回合汇总
-  logs: string[]             // v2: runtime line 流(最近 200)
+  logs: LogRow[]             // v2: runtime line 流(最近 200); FIX-5: 行 = 会话 id 前 10 位 + 文本(Windows LogsPane L263-264)
+  items: StreamItem[]        // v7 O3-10: Windows stream/types.ts 七类 Item 单一交错列表(回放 40 条 + 实时追加)
+  runId: string              // v7 O3-10: 当前 run.id(run.failed 错误卡 meta「会话 x · 运行 y」)
+  lastSentText: string       // v7 O3-10: 本地刚发送的原文(run.started 回流去重, Windows App.tsx L196-206)
+  wait: WaitState | null    // LOC-F3b(Windows WFB1): 发出之后、第一段内容之前的等待(助手占位 + 状态文字);null = 不显示
+  queuedId: string          // LOC-F3b: 内核排队中的那条用户消息(气泡下方标「排队中」);'' = 没有
+  stopSessionId: string     // LOC-F3b: 用户最近一次点停止的会话;'' = 没点过
+  stoppedAt: number         // LOC-F3b: 用户最近一次点停止的时刻(毫秒);其后 STOP_GRACE_MS 内这个会话的失败按「已停止」说
+}
+
+/** FIX-5 D6: Windows log-row = <span log-sid>{sessionId.slice(0,10)}</span> + <span log-text>{text}</span> */
+export interface LogRow {
+  sid: string     // 会话 id 前 10 位(空会话 → '')
+  text: string
 }
 
 // ---------- 简单请求体 ----------
@@ -222,6 +242,8 @@ export interface ProviderRow {
   name: string
   model: string
   purposes: string[]
+  hasKey?: boolean       // O3-8: 密钥是否已配(模型服务页「密钥 ····末四」/「未配置密钥」)
+  keyTail?: string       // O3-8: 密钥末 4 位(providersDetail.keyTail; 无 hasKey 时为空串)
 }
 
 // #11 @文件引用 GET /api/fs/search 响应
@@ -235,6 +257,30 @@ export interface FsSearchResp {
   results: FsSearchHit[]
   total: number
   truncated: boolean
+}
+
+// ---------- v7 O3-5 检查器: 变更 / 远程(Windows App.tsx loadDiff / remoteWebStatus) ----------
+
+/** /api/diff 条目(Windows {state, path}; state 空串 = 未跟踪的默认 M 由 UI 补) */
+export interface DiffEntry {
+  state: string
+  path: string
+}
+
+/** /api/diff 响应(routes/sessions.ts L82): git=false 时 changed 空 */
+export interface DiffResp {
+  git: boolean
+  cwd: string
+  changed: DiffEntry[]
+  stat: string
+}
+
+/** /api/remote-info 响应(routes/remote.ts L70) */
+export interface RemoteInfo {
+  lanIp: string
+  port: number
+  exposure: string
+  token: string
 }
 
 export function newChatState(sessionId: string): ChatState {
@@ -251,6 +297,13 @@ export function newChatState(sessionId: string): ChatState {
     lastEventSeq: 0,
     seenEventIds: new Set<string>(),
     turnItems: initialTurnItems(),
-    logs: []
+    logs: [] as LogRow[],
+    items: [] as StreamItem[],
+    runId: '',
+    lastSentText: '',
+    wait: null,
+    queuedId: '',
+    stopSessionId: '',
+    stoppedAt: -1
   } as ChatState
 }

@@ -1,5 +1,12 @@
 /** renderer 侧的 preload bridge 类型(与 electron/preload 的 HmhBridge 同形)。 */
-import type { EventEnvelope } from '@hmh-desktop/contracts';
+import type { EventEnvelope, ProbeResult } from '@hmh-desktop/contracts';
+
+/** 保存的 runtime 入口已不存在、主进程自动改道(仅本次运行内有效;main 侧 RuntimeFallback 同形)。 */
+export interface RuntimeFallbackDto {
+  stale: string;
+  entry: string;
+  kind: 'external' | 'bundled' | 'none';
+}
 
 export interface BridgeState {
   hostState: string;
@@ -9,7 +16,12 @@ export interface BridgeState {
   mode: 'fake' | 'real';
   runtimeEntry: string | null;
   droppedFrames: number;
+  /** 应用版本(关于页;主进程 app.getVersion())。 */
+  appVersion?: string;
   error?: string;
+  /** 窗口材质档位快照(与 getMaterialTier / onMaterialChange 同形)。 */
+  material: MaterialStateDto;
+  runtimeFallback?: RuntimeFallbackDto | null;
 }
 
 export interface RuntimeInfoDto {
@@ -99,6 +111,9 @@ export interface ProviderDetailDto {
   keyTail?: string;
 }
 
+/** 配置模型服务(KEY1)拉模型列表的结果:探测结果,或地址没过守卫时的错误。两种都不含密钥。 */
+export type ProviderProbeDto = ProbeResult | { ok: false; error: string; code: string };
+
 export interface WorkspaceDto {
   id: string;
   name: string;
@@ -141,6 +156,15 @@ export interface ForgeReleaseDto { tag: string; name: string; createdAt: string;
 /** forge 调用的统一错误形态(main 侧归一;renderer 判 ok 字段)。 */
 export type ForgeOk<T> = { ok: true; data: T } | { ok: false; code: string; error: string };
 
+/* ---- 窗口材质(蓝本 §3 材质阶梯;main 侧同形) ----
+   tier=acrylic:系统材质透出玻璃层;off:不透明回退(系统减少透明度 / 应用开关 / Win10 / 旋钮 off)。 */
+export interface MaterialStateDto {
+  tier: 'acrylic' | 'off';
+  reduceTransparency: boolean;
+  systemReduced: boolean;
+  supported: boolean;
+}
+
 export interface HmhBridge {
   getState(): Promise<BridgeState>;
   runtimeInfo(): Promise<RuntimeInfoDto | { error: string; code: string }>;
@@ -152,7 +176,8 @@ export interface HmhBridge {
   browseRuntime(title?: string): Promise<{ ok: boolean; entry?: string; canceled?: boolean } | { error: string; code: string }>;
   setRuntime(entry: string): Promise<{ ok: boolean; mode?: string } | { error: string; code: string }>;
   sessions(): Promise<{ sessions: SessionRowDto[]; nextCursor: string | null } | { error: string; code: string }>;
-  sendTask(text: string, sessionId: string, mode?: 'ask' | 'auto' | 'yolo', attachments?: string[], images?: Array<{ name: string; dataUrl: string }>): Promise<{ ok: boolean; runId?: string; code?: string } | { error: string; code: string }>;
+  /** queued = 会话还在运行,内核把这条任务排了队(轮到它开始时才有 run.started)。 */
+  sendTask(text: string, sessionId: string, mode?: 'ask' | 'auto' | 'yolo', attachments?: string[], images?: Array<{ name: string; dataUrl: string }>): Promise<{ ok: boolean; runId?: string; queued?: boolean; code?: string } | { error: string; code: string }>;
   pickFiles(title?: string): Promise<{ ok: boolean; paths?: string[]; canceled?: boolean } | { error: string; code: string }>;
   pickDirectory(title?: string): Promise<{ ok: boolean; path?: string; canceled?: boolean } | { error: string; code: string }>;
   modelSet(name: string): Promise<{ ok: boolean; model?: string } | { error: string; code: string }>;
@@ -162,7 +187,11 @@ export interface HmhBridge {
   remoteWebAutostart(enabled: boolean): Promise<{ ok: boolean; autostart: boolean } | { error: string; code: string }>;
   onMenuAction(cb: (action: string) => void): () => void;
   chromeTheme(dark: boolean): Promise<{ ok: boolean } | { error: string; code: string }>;
-  popupMainMenu(): Promise<{ ok: boolean } | { error: string; code: string }>;
+  /** 建窗时的初始材质档位(同步;后续变化走 onMaterialChange)。 */
+  getMaterialTier(): 'acrylic' | 'off';
+  setReduceTransparency(enabled: boolean): Promise<{ ok: boolean; material: MaterialStateDto } | { error: string; code: string }>;
+  onMaterialChange(cb: (st: MaterialStateDto) => void): () => void;
+  onWindowActive(cb: (active: boolean) => void): () => void;
   fsSearch(q: string): Promise<{ results: Array<{ rel: string; path: string }> } | { error: string; code: string }>;
   approve(granted: boolean, sessionId: string): Promise<{ ok: boolean } | { error: string; code: string }>;
   interrupt(sessionId: string): Promise<{ ok: boolean } | { error: string; code: string }>;
@@ -172,10 +201,16 @@ export interface HmhBridge {
   approvalSet(mode: 'ask' | 'auto'): Promise<{ ok: boolean } | { error: string; code: string }>;
   providers(): Promise<{ providersDetail?: ProviderDetailDto[]; model?: string; chatProvider?: string; busySessions?: string[] } | { error: string; code: string }>;
   providerSave(provider: { name: string; baseUrl: string; model: string; apiKey?: string }): Promise<{ ok: boolean } | { error: string; code: string }>;
+  /** 配置模型服务(KEY1):拉模型列表。地址不过守卫(不是 https、也不是本机回环地址)时回 { error, code },一次请求都不发。 */
+  providerProbe(input: { baseUrl: string; apiKey: string }): Promise<ProviderProbeDto>;
+  /** 配置模型服务(KEY1):用系统浏览器打开某家服务商的密钥页;预设表里没有的 id 回错误。 */
+  providerKeyPage(id: string): Promise<{ ok: boolean } | { ok: false; error: string; code: string }>;
   workspaces(): Promise<{ current: string; items: WorkspaceDto[] } | { error: string; code: string }>;
   workspaceUse(id: string): Promise<{ ok: boolean } | { error: string; code: string }>;
   workspaceAdd(name: string, path: string): Promise<{ ok: boolean } | { error: string; code: string }>;
   sessionOp(id: string, op: 'archive' | 'delete'): Promise<{ ok: boolean } | { error: string; code: string }>;
+  /** 会话重命名:runtime POST /api/sessions/:id/rename {title}(标题落在 workspaces.json,审计文件不变)。 */
+  sessionRename(id: string, title: string): Promise<{ ok: boolean; title: string } | { error: string; code: string }>;
   fsList(path: string): Promise<FsListDto | { error: string; code: string }>;
   fsRead(path: string): Promise<FsReadDto | { error: string; code: string }>;
   cognitive(): Promise<Record<string, unknown> | { error: string; code: string }>;

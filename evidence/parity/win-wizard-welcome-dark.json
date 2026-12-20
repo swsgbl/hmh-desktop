@@ -1,0 +1,75 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "欢迎使用 HMH Desktop",
+          "bounds": [
+            302,
+            326,
+            556,
+            32
+          ]
+        },
+        {
+          "role": "text",
+          "name": "本地优先的 HMH Agent 图形工作台。先完成一次运行时配置,即可与 CLI / TUI / 网页版共享同一配置和会话历史。",
+          "bounds": [
+            344,
+            372,
+            473,
+            37
+          ]
+        },
+        {
+          "role": "button",
+          "name": "上一步",
+          "bounds": [
+            292,
+            440,
+            77,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "取消",
+          "bounds": [
+            371,
+            440,
+            52,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "先用演示模式看看",
+          "bounds": [
+            642,
+            440,
+            130,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "开始配置",
+          "bounds": [
+            780,
+            440,
+            78,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

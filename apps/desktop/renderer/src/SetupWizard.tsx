@@ -1,25 +1,31 @@
 /**
- * v5.1 首启安装向导(Setup Wizard)。
- *
- * 成熟安装器流程:欢迎 → 检测(自动,复用 main 发现链)→ 选择(检测到时
- * 默认共享;未检测到则自动开始安装,页内可切换内置/演示)→ 安装进度
- * (下载 %/解压/npm 步骤文案,失败重试+换源+改用内置)→ Provider 配置
- * (已有密钥自动跳过)→ 完成。
- * 交互:选项整行为按钮,单击即选中并前进(300ms 防连点);键盘 Enter/Space
- * 同路径。选择持久化在 main(wizard.json + runtime.json);全程上一步/取消;
- * 设置面板「重新配置」可重入。全局配置语义(~/.hmharness 共享)在选择页与
- * 完成页明示(v1 不做用户级隔离切换,文案只诚实说明共享)。
+ * 首启安装向导(蓝本 §5.13,Setup Assistant 气质):欢迎 → 检测(自动,复用 main 发现链)→ 选择 → 安装 →
+ * Provider 配置(已有密钥自动跳过)→ 完成。未检测到 CLI 时不落选择页,直接自动开始安装。
+ * 交互:选项整行为按钮,单击即选中并前进(300ms 防连点);键盘 Enter/Space 同路径。上一步 / 取消全程可用
+ * (安装页运行中不回退,避免重复安装歧义)。选择持久化在 main(wizard.json + runtime.json);
+ * 设置面板「重新配置」可重入。全局配置语义(~/.hmharness 共享)在选择页与完成页明示。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { providerInputOf, type ProviderSetupEvent, type ProviderSetupState } from '@hmh-desktop/contracts';
 import { bridge, type DetectRuntimeDto, type InstallProgressDto } from './bridge.ts';
-import type { Strings } from './i18n.ts';
+import type { Locale, Strings } from './i18n.ts';
+import { Icon } from './icons.tsx';
+import { providerSavedHint, saveProviderThenSelect } from './model-route.ts';
+import { ProviderSetup } from './components/ProviderSetup.tsx';
+import { WizardBack, WizardBar, WizardDots, WizardOpt } from './components/WizardSteps.tsx';
 
 type WizardPage = 'welcome' | 'detect' | 'select' | 'install' | 'config' | 'done';
 type Choice = 'external' | 'install' | 'bundled' | 'demo';
+type DetectPick = 'use' | 'new' | 'bundled';
+type SelectPick = 'install' | 'bundled' | 'demo';
 
 const PAGE_ORDER: WizardPage[] = ['welcome', 'detect', 'select', 'install', 'config', 'done'];
 
-export function SetupWizard({ L, hostState, onClose }: { L: Strings; hostState: string; onClose: () => void }): React.ReactElement {
+export function SetupWizard({ L, locale, hostState, onClose, onProviderSaved, providerSetup, dispatchProviderSetup }: {
+  L: Strings; locale: Locale; hostState: string; onClose: () => void; onProviderSaved?: (() => void) | undefined;
+  /** 配置页的表单(与设置页共用同一个组件和同一份状态)。 */
+  providerSetup: ProviderSetupState; dispatchProviderSetup: (e: ProviderSetupEvent) => void;
+}): ReactElement {
   const [page, setPage] = useState<WizardPage>('welcome');
   const [detect, setDetect] = useState<DetectRuntimeDto | null>(null);
   const [detectChoice, setDetectChoice] = useState<'use' | 'new' | 'bundled'>('use');
@@ -27,7 +33,6 @@ export function SetupWizard({ L, hostState, onClose }: { L: Strings; hostState: 
   const [install, setInstall] = useState<{ p: InstallProgressDto | null; lines: string[]; entry: string }>({ p: null, lines: [], entry: '' });
   const [mirrorFirst, setMirrorFirst] = useState<'npmjs' | 'npmmirror'>('npmjs');
   const [providersReady, setProvidersReady] = useState<boolean | null>(null);
-  const [form, setForm] = useState({ name: '', baseUrl: '', model: '', apiKey: '' });
   const [formHint, setFormHint] = useState('');
   const [choice, setChoice] = useState<Choice>('bundled');
   const [autoInstalled, setAutoInstalled] = useState(false);
@@ -50,7 +55,7 @@ export function SetupWizard({ L, hostState, onClose }: { L: Strings; hostState: 
     else if (page === 'select') go(detect?.found === true ? 'detect' : 'welcome');
     else if (page === 'config') go(detect?.found === true && choice !== 'install' ? 'detect' : 'select');
   };
-  const backDisabled = page === 'welcome' || page === 'done' || page === 'install';
+  const backDisabled = page === 'welcome' || page === 'install';
 
   /* ---- 检测页:进入即扫描;未检测到 → 智能化:直接自动开始安装
      (不再落选择页等人选;安装页内可一键改用内置内核/演示模式,底部可取消;
@@ -125,16 +130,25 @@ export function SetupWizard({ L, hostState, onClose }: { L: Strings; hostState: 
     if (bridge !== undefined) void bridge.wizardComplete(choice, choiceEntry.current);
     onClose();
   };
+  /** 配置页保存的 Provider:之前没有可用模型时已顺手选用(完成页写明);跳过配置时为 null。 */
+  const [savedNote, setSavedNote] = useState<string | null>(null);
   const saveProvider = async (): Promise<void> => {
     if (bridge === undefined) return;
-    const { name, baseUrl, model, apiKey } = form;
-    if (name === '' || baseUrl === '' || model === '') { setFormHint(L.settings.required); return; }
-    const r = await bridge.providerSave(apiKey === '' ? { name, baseUrl, model } : { name, baseUrl, model, apiKey });
-    if ('ok' in r && r.ok === true) go('done');
-    else setFormHint(L.settings.saveFailed('error' in r ? r.error : 'unknown'));
+    const input = providerInputOf(providerSetup);
+    if (input === null) { setFormHint(L.settings.required); return; }
+    const { name, baseUrl, model, apiKey } = input;
+    const r = await saveProviderThenSelect(bridge, apiKey === '' ? { name, baseUrl, model } : { name, baseUrl, model, apiKey });
+    if (r.ok) {
+      setSavedNote(providerSavedHint(L.settings, r));
+      // 保存并选用只动了 host 的配置:主界面(顶栏模型名、Provider 列表、发送前的拦截)要跟着重读
+      onProviderSaved?.();
+      // 表单清空(密钥不留在内存里的表单上),与设置页保存后的做法一致
+      dispatchProviderSetup({ type: 'reset' });
+      go('done');
+    } else setFormHint(L.settings.saveFailed(r.error));
   };
 
-  const confirmDetect = (v: 'use' | 'new' | 'bundled'): void => {
+  const confirmDetect = (v: DetectPick): void => {
     setDetectChoice(v);
     if (v === 'use') {
       setChoice('external');
@@ -148,7 +162,7 @@ export function SetupWizard({ L, hostState, onClose }: { L: Strings; hostState: 
       go('config');
     }
   };
-  const confirmSelect = (v: 'install' | 'bundled' | 'demo'): void => {
+  const confirmSelect = (v: SelectPick): void => {
     setOpt(v);
     if (v === 'install') {
       setChoice('install');
@@ -163,65 +177,83 @@ export function SetupWizard({ L, hostState, onClose }: { L: Strings; hostState: 
     }
   };
   /** 单击选项 = 选中并自动前进(整栏可点;连点 300ms 内只改选中不重复前进)。 */
-  const pickDetect = (v: 'use' | 'new' | 'bundled'): void => {
+  const pickDetect = (v: DetectPick): void => {
     if (advanceGuard()) confirmDetect(v);
     else setDetectChoice(v);
   };
-  const pickSelect = (v: 'install' | 'bundled' | 'demo'): void => {
+  const pickSelect = (v: SelectPick): void => {
     if (advanceGuard()) confirmSelect(v);
     else setOpt(v);
   };
+  const switchMirror = (): void => {
+    const m: 'npmjs' | 'npmmirror' = mirrorFirst === 'npmjs' ? 'npmmirror' : 'npmjs';
+    setMirrorFirst(m);
+    startInstall(m);
+  };
+  const useBundled = (): void => { setChoice('bundled'); go('config'); };
 
-  const stepIdx = PAGE_ORDER.indexOf(page);
+  const W = L.wizard;
+  const stepNames = [W.stepWelcome, W.stepDetect, W.stepSelect, W.stepInstall, W.stepConfig, W.stepDone];
   const p = install.p;
+  const installFailed = p?.phase === 'error';
+
+  /* 底部操作条:左 =「‹ 上一步」+「取消」(+ 配置页「跳过」);右 = 次要 + prominent(完成页只有右侧)。 */
+  const start = page !== 'done' && (
+    <>
+      <WizardBack label={W.back} onBack={back} disabled={backDisabled} />
+      <button type="button" className="btn ghost" onClick={onClose}>{W.cancel}</button>
+      {page === 'config' && providersReady === false && <button type="button" className="btn ghost" onClick={() => go('done')}>{W.skipConfig}</button>}
+    </>
+  );
+  const end: ReactElement | undefined =
+    page === 'welcome' ? (
+      <>
+        <button type="button" className="btn ghost" onClick={demoNow}>{W.demoFirst}</button>
+        <button type="button" className="btn primary" autoFocus onClick={() => go('detect')}>{W.start}</button>
+      </>
+    ) : page === 'detect' && detect?.found === true ? (
+      <button type="button" className="btn primary" onClick={() => confirmDetect(detectChoice)}>{W.next}</button>
+    ) : page === 'select' ? (
+      <button type="button" className="btn primary" onClick={() => confirmSelect(opt)}>{opt === 'install' ? W.startInstall : W.next}</button>
+    ) : page === 'install' && installFailed ? (
+      <>
+        <button type="button" className="btn" onClick={useBundled}>{W.fallbackBundled}</button>
+        <button type="button" className="btn" onClick={switchMirror}>{W.switchMirror}</button>
+        <button type="button" className="btn primary" onClick={() => startInstall(mirrorFirst)}>{W.retry}</button>
+      </>
+    ) : page === 'config' && providersReady === false ? (
+      <button type="button" className="btn primary" data-testid="wizard-save-provider" disabled={providerInputOf(providerSetup) === null} onClick={() => void saveProvider()}>{W.saveAndContinue}</button>
+    ) : page === 'done' ? (
+      <button type="button" className="btn primary" onClick={finish}>{W.begin}</button>
+    ) : undefined;
 
   return (
-    <div className="wizard-overlay" role="dialog" aria-label={L.wizard.dialogAria}>
+    <div className="wizard-overlay" role="dialog" aria-modal="true" aria-label={W.dialogAria}>
       <div className={`wizard-card wizard-page-${page}`}>
-        <div className="wizard-brand" aria-hidden="true">⬢</div>
-        <div className="wizard-steps" aria-hidden="true">
-          {[L.wizard.stepWelcome, L.wizard.stepDetect, L.wizard.stepSelect, L.wizard.stepInstall, L.wizard.stepConfig, L.wizard.stepDone].map((s, i) => (
-            <span key={s} className={`wizard-step${i === stepIdx ? ' on' : i < stepIdx ? ' past' : ''}`}>{s}</span>
-          ))}
-        </div>
+        <div className="wizard-brand" aria-hidden="true"><Icon name="hexagon" size={20} /></div>
+        <WizardDots W={W} names={stepNames} current={PAGE_ORDER.indexOf(page)} />
 
         {page === 'welcome' && (
           <section className="wizard-body">
-            <h2 className="wizard-title">{L.wizard.welcomeTitle}</h2>
-            <p className="wizard-text">{L.wizard.welcomeText}</p>
-            <div className="wizard-actions">
-              <button className="btn primary" onClick={() => go('detect')}>{L.wizard.start}</button>
-              <button className="btn ghost" onClick={demoNow}>{L.wizard.demoFirst}</button>
-            </div>
+            <h2 className="wizard-title lead">{W.welcomeTitle}</h2>
+            <p className="wizard-text">{W.welcomeText}</p>
           </section>
         )}
 
         {page === 'detect' && (
           <section className="wizard-body">
-            <h2 className="wizard-title">{L.wizard.stepDetect}</h2>
-            {detect === null && <p className="wizard-text">{L.wizard.detecting}</p>}
-            {detect !== null && detect.found && (
+            <h2 className="wizard-title">{W.stepDetect}</h2>
+            {detect === null && <p className="wizard-text">{W.detecting}</p>}
+            {detect?.found === true && (
               <>
                 <div className="wizard-detect-found">
-                  <div className="wizard-opt-title">{L.wizard.detectFound(detect.version !== '' ? `v${detect.version}` : '')}</div>
-                  <p className="wizard-opt-note">{L.wizard.detectFoundNote} · {detect.entry}</p>
+                  <div className="wizard-opt-title">{W.detectFound(detect.version !== '' ? `v${detect.version}` : '')}</div>
+                  <p className="wizard-opt-note">{W.detectFoundNote} · {detect.entry}</p>
                 </div>
-                <div className="wizard-opt-list" role="radiogroup" aria-label={L.wizard.stepDetect}>
-                  <button role="radio" aria-checked={detectChoice === 'use'} className={`wizard-opt${detectChoice === 'use' ? ' on' : ''}`} onClick={() => pickDetect('use')}>
-                    <span className="wizard-radio" aria-hidden="true" />
-                    <span className="wizard-opt-title">{L.wizard.useDetected}</span>
-                  </button>
-                  <button role="radio" aria-checked={detectChoice === 'new'} className={`wizard-opt${detectChoice === 'new' ? ' on' : ''}`} onClick={() => pickDetect('new')}>
-                    <span className="wizard-radio" aria-hidden="true" />
-                    <span className="wizard-opt-title">{L.wizard.downloadNew}</span>
-                  </button>
-                  <button role="radio" aria-checked={detectChoice === 'bundled'} className={`wizard-opt${detectChoice === 'bundled' ? ' on' : ''}`} onClick={() => pickDetect('bundled')}>
-                    <span className="wizard-radio" aria-hidden="true" />
-                    <span className="wizard-opt-title">{L.wizard.useBundled}</span>
-                  </button>
-                </div>
-                <div className="wizard-actions">
-                  <button className="btn primary" onClick={() => confirmDetect(detectChoice)}>{L.wizard.next}</button>
+                <div className="wizard-opt-list" role="radiogroup" aria-label={W.stepDetect}>
+                  <WizardOpt on={detectChoice === 'use'} title={W.useDetected} onPick={() => pickDetect('use')} />
+                  <WizardOpt on={detectChoice === 'new'} title={W.downloadNew} onPick={() => pickDetect('new')} />
+                  <WizardOpt on={detectChoice === 'bundled'} title={W.useBundled} onPick={() => pickDetect('bundled')} />
                 </div>
               </>
             )}
@@ -230,85 +262,50 @@ export function SetupWizard({ L, hostState, onClose }: { L: Strings; hostState: 
 
         {page === 'select' && (
           <section className="wizard-body">
-            <h2 className="wizard-title">{L.wizard.selectTitle}</h2>
-            <div className="wizard-opt-list" role="radiogroup" aria-label={L.wizard.selectTitle}>
-              <button role="radio" aria-checked={opt === 'install'} className={`wizard-opt${opt === 'install' ? ' on' : ''}`} onClick={() => pickSelect('install')}>
-                <span className="wizard-radio" aria-hidden="true" />
-                <span className="wizard-opt-title">① {L.wizard.optInstall}</span>
-                <span className="wizard-opt-note">{L.wizard.optInstallNote}</span>
-              </button>
-              <button role="radio" aria-checked={opt === 'bundled'} className={`wizard-opt${opt === 'bundled' ? ' on' : ''}`} onClick={() => pickSelect('bundled')}>
-                <span className="wizard-radio" aria-hidden="true" />
-                <span className="wizard-opt-title">② {L.wizard.optBundled}</span>
-                <span className="wizard-opt-note">{L.wizard.optBundledNote(detect?.bundled.version !== '' ? `v${detect?.bundled.version}` : '')}</span>
-              </button>
-              <button role="radio" aria-checked={opt === 'demo'} className={`wizard-opt${opt === 'demo' ? ' on' : ''}`} onClick={() => pickSelect('demo')}>
-                <span className="wizard-radio" aria-hidden="true" />
-                <span className="wizard-opt-title">③ {L.wizard.optDemo}</span>
-                <span className="wizard-opt-note">{L.wizard.optDemoNote}</span>
-              </button>
+            <h2 className="wizard-title">{W.selectTitle}</h2>
+            <div className="wizard-opt-list" role="radiogroup" aria-label={W.selectTitle}>
+              <WizardOpt on={opt === 'install'} title={W.optInstall} note={W.optInstallNote} onPick={() => pickSelect('install')} />
+              <WizardOpt on={opt === 'bundled'} title={W.optBundled} note={W.optBundledNote(detect?.bundled.version !== '' ? `v${detect?.bundled.version}` : '')} onPick={() => pickSelect('bundled')} />
+              <WizardOpt on={opt === 'demo'} title={W.optDemo} note={W.optDemoNote} onPick={() => pickSelect('demo')} />
             </div>
-            <p className="wizard-note">{L.wizard.globalHomeNote}</p>
-            <div className="wizard-actions">
-              <button className="btn primary" onClick={() => confirmSelect(opt)}>{opt === 'install' ? L.wizard.startInstall : L.wizard.next}</button>
-            </div>
+            <p className="wizard-note">{W.globalHomeNote}</p>
           </section>
         )}
 
         {page === 'install' && (
           <section className="wizard-body">
-            <h2 className="wizard-title">{p?.phase === 'error' ? L.wizard.installFailed : p?.phase === 'done' ? L.wizard.installDone : L.wizard.installing}</h2>
-            {autoInstalled && p?.phase !== 'error' && p?.phase !== 'done' && (
+            <h2 className="wizard-title">{installFailed ? W.installFailed : p?.phase === 'done' ? W.installDone : W.installing}</h2>
+            {autoInstalled && !installFailed && p?.phase !== 'done' && (
               <div className="wizard-note wizard-auto" role="status">
-                <span className="wizard-auto-text">{L.wizard.autoInstallNote}</span>
+                <span className="wizard-auto-text">{W.autoInstallNote}</span>
                 <span className="wizard-alt">
-                  <button type="button" className="wizard-alt-link" onClick={() => { setChoice('bundled'); go('config'); }}>{L.wizard.fallbackBundled}</button>
-                  <button type="button" className="wizard-alt-link" onClick={demoNow}>{L.wizard.useDemo}</button>
+                  <button type="button" className="wizard-alt-link" onClick={useBundled}>{W.fallbackBundled}</button>
+                  <button type="button" className="wizard-alt-link" onClick={demoNow}>{W.useDemo}</button>
                 </span>
               </div>
             )}
-            {p?.phase !== 'error' && (
+            {!installFailed && (
               <>
                 <div className={`wizard-progress${p?.pct === undefined ? ' indeterminate' : ''}`}>
                   <div className="wizard-progress-fill" style={p?.pct !== undefined ? { width: `${Math.min(100, Math.max(0, p.pct))}%` } : undefined} />
                 </div>
-                <p className="wizard-text">{p?.text ?? L.wizard.detecting}</p>
-                {install.lines.length > 0 && (
-                  <pre className="wizard-install-log">{install.lines.join('\n')}</pre>
-                )}
+                <p className="wizard-text left">{p?.text ?? W.detecting}</p>
+                {install.lines.length > 0 && <pre className="wizard-install-log">{install.lines.join('\n')}</pre>}
               </>
             )}
-            {p?.phase === 'error' && (
-              <>
-                <div className="wizard-error">{p.error ?? p.text}</div>
-                <div className="wizard-actions">
-                  <button className="btn primary" onClick={() => startInstall(mirrorFirst)}>{L.wizard.retry}</button>
-                  <button className="btn ghost" onClick={() => { const m: 'npmjs' | 'npmmirror' = mirrorFirst === 'npmjs' ? 'npmmirror' : 'npmjs'; setMirrorFirst(m); startInstall(m); }}>{L.wizard.switchMirror}</button>
-                  <button className="btn ghost" onClick={() => { setChoice('bundled'); go('config'); }}>{L.wizard.fallbackBundled}</button>
-                </div>
-              </>
-            )}
+            {installFailed && <div className="wizard-error">{p.error ?? p.text}</div>}
           </section>
         )}
 
         {page === 'config' && (
           <section className="wizard-body">
-            <h2 className="wizard-title">{L.wizard.configTitle}</h2>
-            <p className="wizard-note">{L.wizard.configNote}</p>
+            <h2 className="wizard-title">{W.configTitle}</h2>
+            <p className="wizard-note">{W.configNote}</p>
             {providersReady === null && <p className="wizard-text">{hostState === 'ready' ? L.dock.loading : L.status.starting}…</p>}
             {providersReady === false && (
               <>
-                <div className="wizard-form">
-                  <input placeholder={L.settings.providerNamePh} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label={L.settings.providerName} />
-                  <input placeholder={L.settings.providerBaseUrlPh} value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} aria-label={L.settings.providerBaseUrl} />
-                  <input placeholder={L.settings.providerModelPh} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} aria-label={L.settings.providerModel} />
-                  <input type="password" placeholder={L.settings.providerKeyPh} value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} aria-label={L.settings.providerApiKey} />
-                </div>
+                <ProviderSetup L={L} locale={locale} state={providerSetup} dispatch={dispatchProviderSetup} compact />
                 {formHint !== '' && <div className="wizard-note" role="status">{formHint}</div>}
-                <div className="wizard-actions">
-                  <button className="btn primary" onClick={() => void saveProvider()}>{L.wizard.saveAndContinue}</button>
-                  <button className="btn ghost" onClick={() => go('done')}>{L.wizard.skipConfig}</button>
-                </div>
               </>
             )}
           </section>
@@ -316,21 +313,14 @@ export function SetupWizard({ L, hostState, onClose }: { L: Strings; hostState: 
 
         {page === 'done' && (
           <section className="wizard-body">
-            <h2 className="wizard-title">{L.wizard.doneTitle}</h2>
-            <p className="wizard-text">{L.wizard.doneText}</p>
-            <p className="wizard-note">{L.wizard.globalHomeNote}</p>
-            <div className="wizard-actions">
-              <button className="btn primary" onClick={finish}>{L.wizard.begin}</button>
-            </div>
+            <h2 className="wizard-title lead">{W.doneTitle}</h2>
+            <p className="wizard-text">{W.doneText}</p>
+            {savedNote !== null && <p className="wizard-note" role="status" data-testid="wizard-saved-provider">{savedNote}</p>}
+            <p className="wizard-note">{W.globalHomeNote}</p>
           </section>
         )}
 
-        {page !== 'done' && (
-          <footer className="wizard-footer">
-            <button className="btn ghost" disabled={backDisabled} onClick={back}>{L.wizard.back}</button>
-            <button className="btn ghost" onClick={onClose}>{L.wizard.cancel}</button>
-          </footer>
-        )}
+        <WizardBar start={start} end={end} />
       </div>
     </div>
   );

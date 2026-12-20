@@ -1,0 +1,6 @@
+# 源码一律按 LF 检出:单测逐字钉源码(正则按 \n 写),被 autocrlf 转成 CRLF 就会红 ——
+# 全新检出(core.autocrlf=true 的机器与 CI 的 windows-latest)就是这么红的。
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

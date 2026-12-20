@@ -1,0 +1,170 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "General",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Appearance",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Kernel",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Approval",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Model Providers",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "About",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-approval",
+      "items": [
+        {
+          "role": "text",
+          "name": "Approval mode",
+          "bounds": [
+            298,
+            102,
+            94,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Approval mode",
+          "bounds": [
+            306,
+            138,
+            92,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "Approval mode",
+          "bounds": [
+            591,
+            134,
+            263,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "ask (default, safe)",
+          "bounds": [
+            593,
+            136,
+            123,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "auto (auto-approve)",
+          "bounds": [
+            719,
+            136,
+            133,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Auto-approve",
+          "bounds": [
+            306,
+            174,
+            84,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Off",
+          "bounds": [
+            837,
+            174,
+            17,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "auto takes effect immediately and persists; destructive actions are still gated by the runtime approval gate.",
+          "bounds": [
+            298,
+            219,
+            563,
+            34
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Runtime (written to hmharness config)",
+          "bounds": [
+            298,
+            270,
+            214,
+            15
+          ]
+        }
+      ]
+    }
+  ]
+}

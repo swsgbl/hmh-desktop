@@ -30,6 +30,35 @@ export function reduceProbe(p: ProbeInput): ProbeOutcome {
   return 'wizard'
 }
 
+/** FIX-20 启动三分支: demo(演示开关 或 未配置)→ startSse('') 假宿主; reconnect → 探真实内核 + 自动重连(同构 FirstRun.ets bootstrapPlan) */
+export type BootPlan = 'demo' | 'reconnect'
+
+export function bootstrapPlan(demo: boolean, baseUrl: string): BootPlan {
+  if (demo || baseUrl === '') {
+    return 'demo'
+  }
+  return 'reconnect'
+}
+
+/** LOC-F1(同构 FirstRun.ets isConfigured): 「已配置」= 走完过向导(含取消 / 先体验) 或 保存过服务地址。
+ *  Windows electron/main/index.ts getWizard().done = w.done || cfg.entry !== '' || cfg.demo */
+export function isConfigured(wizardDone: boolean, baseUrl: string): boolean {
+  return wizardDone || baseUrl !== ''
+}
+
+/** LOC-F1(同构 FirstRun.ets shouldAutoOpenWizard): 冷启动自动进向导 = 未走完向导 且 未配置 */
+export function shouldAutoOpenWizard(wizardDone: boolean, baseUrl: string): boolean {
+  return !isConfigured(wizardDone, baseUrl)
+}
+
+/** LOC-F1(同构 FirstRun.ets autoWizardAtBoot): 冷启动挂载时的最终判定; 主动选了演示 → 不叠加自动向导 */
+export function autoWizardAtBoot(wizardDone: boolean, baseUrl: string, demoByChoice: boolean): boolean {
+  if (demoByChoice) {
+    return false
+  }
+  return shouldAutoOpenWizard(wizardDone, baseUrl)
+}
+
 /** 横幅文案键(本地共享模式显示;远程模式不显示) */
 export function bannerKey(outcome: ProbeOutcome): string | null {
   return outcome === 'local-share' ? 'wizard.bannerLocal' : null

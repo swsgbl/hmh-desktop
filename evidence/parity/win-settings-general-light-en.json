@@ -1,0 +1,210 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "General",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Appearance",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Kernel",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Approval",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Model Providers",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "About",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-general",
+      "items": [
+        {
+          "role": "text",
+          "name": "General",
+          "bounds": [
+            298,
+            102,
+            48,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Language",
+          "bounds": [
+            306,
+            138,
+            60,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "Language",
+          "bounds": [
+            742,
+            134,
+            112,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "中文",
+          "bounds": [
+            744,
+            136,
+            44,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "English",
+          "bounds": [
+            790,
+            136,
+            62,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter key behavior",
+          "bounds": [
+            306,
+            174,
+            113,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "Enter key behavior",
+          "bounds": [
+            617,
+            170,
+            236,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Send",
+          "bounds": [
+            619,
+            172,
+            49,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Newline (Ctrl+Enter to send)",
+          "bounds": [
+            671,
+            172,
+            181,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Reduce motion",
+          "bounds": [
+            306,
+            210,
+            91,
+            16
+          ]
+        },
+        {
+          "role": "switch",
+          "name": "Reduce motion",
+          "bounds": [
+            816,
+            207,
+            38,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Reduce transparency",
+          "bounds": [
+            306,
+            246,
+            129,
+            16
+          ]
+        },
+        {
+          "role": "switch",
+          "name": "Reduce transparency",
+          "bounds": [
+            816,
+            243,
+            38,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

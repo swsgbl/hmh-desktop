@@ -1,0 +1,45 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-title",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "Rename…",
+          "bounds": [
+            281,
+            47,
+            194,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Export Markdown",
+          "bounds": [
+            281,
+            69,
+            194,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Archive (recoverable)",
+          "bounds": [
+            281,
+            102,
+            194,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

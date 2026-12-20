@@ -1,0 +1,63 @@
+FIX-40 描边 / 发丝线 像素对账表(2026-12-07;浅色 · 中文 · 演示态 1160x696;Windows 基准图 evidence/parity/<界面>-light-windows.png;深开鸿 = 本棒新截图同位置)
+格式: 文件:行 | 界面 / 元素 | Windows 像素(图名, x, y, 色值) | 改前深开鸿 | 改后深开鸿 | 处理
+令牌: Theme.ets stroke = 控件描边 12% 黑叠白卡的不透明等效色(浅 #E0E0E0 / 深 #4E4E4E = 16% 白叠 #2c2c2e);hairline = 分隔线(浅 #EBEBEB / 深 #3F3F41)
+像素差 = 同位置同列 RGB 三通道最大差;验收 ≤6(深色 ≤8)
+
+== a. 分隔线(GroupHairline = Divider strokeWidth 1 + hairline + margin{left12, top1, bottom-2};布局净高 0) ==
+components/GroupCell.ets:88 | 总览 / 运行时组 行1-行2 线 | inspector-overview-light-windows.png, x950, y160, #EBEBEB | y160 #FDFDFD(近不可见) | y160 #E7E7E7(差 4) | 改了
+components/GroupCell.ets:88 | 总览 / 运行时组 行2-行3 线 | 同上, x950, y190, #EBEBEB | y190 #F9F9F9 | y190 #EEEEEE(差 3) | 改了
+components/GroupCell.ets:88 | 证据 / 认知数据 7 条线 | inspector-evidence-light-windows.png, x950, y160/190/220/250/280/310/340, 全 #EBEBEB | 近不可见(同上) | y160 #E7 / 190 #EE / 220 #E7 / 250 #EA / 280 #E7 / 310 #EE / 340 #E7(差 ≤4) | 改了
+components/GroupCell.ets:88 | 日志 / 远程 / 变更 行间线 | (同 KvRow 结构, 未单独拍图) | 近不可见 | 与证据页同一组件, 同一像素 | 改了(随组件)
+pages/SettingsPage.ets:640 | 设置-通用 语言/Enter 行间线 | settings-general-light-windows.png, x700, y164, #EBEBEB | y164 #F9F9F9 | y164 #E6E6E6(差 5) | 改了
+pages/SettingsPage.ets:647 | 设置-通用 Enter/减弱动效 | 同上, x700, y200, #EBEBEB | y200 #FAFAFA | y200 #E7E7E7(差 4) | 改了
+pages/SettingsPage.ets:668 | 设置-通用 减弱动效/减少透明度 | 同上, x700, y236, #EBEBEB | y236 #F9F9F9 | y236 #E7E7E7(差 4) | 改了
+pages/SettingsPage.ets:732 | 设置-内核 模式/按钮行 | (Windows 基准图 settings-kernel 可见区: y163 #EBEBEB) | 近不可见 | 同组件同像素(未单独拍) | 改了(随组件)
+pages/SettingsPage.ets:745 | 设置-内核 按钮行/note | (同上 y200 #EBEBEB) | 近不可见 | 同上 | 改了(随组件)
+pages/SettingsPage.ets:757 | 设置-内核 入口展开态 线 | (展开态无基准图) | 近不可见 | 同上 | 改了(随组件)
+pages/SettingsPage.ets:842 | 设置-审批 分段下线 | (无基准图;审批页本棒未进) | 近不可见 | 同上 | 改了(随组件, 未拍)
+pages/SettingsPage.ets:882 | 设置-模型服务 provider 行线 | (无基准图) | 近不可见 | 同上 | 改了(随组件, 未拍)
+pages/SettingsPage.ets:962 | 设置-关于 行线 | (无基准图) | 近不可见 | 同上 | 改了(随组件, 未拍)
+D0 工具栏下沿线 | 不在范围 | — | — | — | 不动(任务书禁动)
+
+== b. 控件描边(width 0.5 → 1;色 → Th.c.stroke) ==
+components/FilesPane.ets:292 | 文件页 / 工作区弹出钮 顶边 | inspector-files-light-windows.png, x1050, y134, #E0E0E0 | 顶边不可见(FIX-39 查出) | y133 #E0E0DE(差 2;位置比 Windows 高 1 = 弹出钮 [996,133] 对 [992,134]) | 改了
+components/FilesPane.ets:292 | 文件页 / 工作区弹出钮 底边 | 同上, x1050, y161, #E0E0E0 | y161 #EBEBEB(FIX-39) | y160 #E0E0E0(差 0) | 改了
+components/FilesPane.ets:292 | 文件页 / 弹出钮 shadow-sm 下投影 | 同上, x1050, y162 #E8E8E8 / y163 #FBFBFB | 无投影 | y161 #F8F8F8 / y162 #F7F7F7(已有 shadow-sm, radius 1 摊淡;差 16) | 不动(投影层, 见备注 1)
+components/FilesPane.ets:314 | 文件页 / 添加工作区输入框 顶边 | 同上, x900, y170, #E0E0E0 | y170 #D5D5D5(separatorOpaque 偏深 11) | y169 #E2E2E2(差 2) | 改了(灰 #d2d2d7 → stroke)
+components/FilesPane.ets:314 | 文件页 / 添加工作区输入框 底边 | 同上, x900, y197, #E0E0E0 | y196 #D4D4D4 | y196 #DDDDDD(差 3) | 改了
+components/FilesPane.ets:332 | 文件页 / 「浏览…」钮 顶边 | 同上, x1120, y170, #E0E0E0 | y169 #E9E9E9 | y169 #E3E3E3(差 3) | 改了
+components/FilesPane.ets:332 | 文件页 / 「浏览…」钮 底边 | 同上, x1120, y197, #E0E0E0 | y196 #E7E7E7 | y196 #DFDFDF(差 1) | 改了
+components/FilesPane.ets:333 | 文件页 / 浏览钮 shadow-sm(本棒新增 .shadow) | 同上, x1120, y198 #E8E8E8 / y199 #FBFBFB | 无投影 | y197 #F5F5F3 / y198 #FBFBF9(差 13 / 0) | 改了(投影偏淡见备注 1)
+components/FilesPane.ets:371 | 文件页 / 「上级」钮 描边 | (Windows .btn 0.5px 12% 黑, 基准图 y250-271 内;本棒未单独列扫) | 0.5 + separator | 1 + stroke(同 pop-up 写法) | 改了(未单独量)
+pages/SettingsPage.ets:438 | 设置页 普通钮(选择入口… / 恢复自动发现 / 重新配置 / 保存) | Windows .btn = 0.5px --hmh-border(12% 黑 → #E0E0E0) | 0.5 + Th.c.border(8% 黑, token 用错) | 1 + stroke | 改了(内核页按钮在视口内 y172-194, 未单独量)
+pages/SettingsPage.ets:768 | 设置-内核 服务器地址输入框 | Windows .text-field = 白底 bg-elevated + 0.5px 12% 黑(#E0E0E0);settings-kernel 基准图输入框在视口外(需点「选择入口…」展开) | 灰底 fillSecondary + #D2D2D7 | 白底 bgElevated + 1px stroke(#E0E0E0) | 改了(无基准图, 按 token 对;未拍展开态)
+pages/SettingsPage.ets:790 | 设置-内核 访问令牌输入框 | 同上 | 同上 | 同上 | 改了(同上)
+components/stream/CodeBlock.ets:47 | 会话流 / 代码块拷贝钮 | Windows .code-copy = 白底 + 0.5px 12% 黑 + shadow-sm;main-light-windows 基准图里钮 opacity 0(悬停才显) | 0.5 + separator | 1 + stroke | 改了(悬停态未拍)
+components/ApprovalCard.ets:125 | 会话流 / 审批卡 | Windows .approval-card 只有 shadow-md(0.5px 10% 黑在投影层叠模糊底), 没有 border | 0.5 + separator(半透明) | 不变 | 不动:半透明叠底 = D-18 类, 换不透明色会错;宽 0.5 保留
+components/stream/StreamUnread.ets:38 | 会话流 / 「新内容」胶囊 | Windows .stream-unread = 玻璃 glass-float + backdrop-blur + shadow-md, 没有 border | 0.5 + separator | 不变 | 不动:玻璃层(同上)
+components/Toast.ets:229 | Toast | toast-light-windows.png, x496, y72, #E9E9EB(10% 黑叠玻璃 #F5F5F8) | 0.5 + #1a000000 | 不变 | 不动:玻璃 + backdropBlur, 描边色由模糊底决定(D-18 已登记平台差异)
+components/Tooltip.ets:173 | Tooltip | (Windows .tooltip 玻璃层, 同 Toast) | 0.5 + #1a000000 | 不变 | 不动(同上)
+components/CmdkPanels.ets:288 | 命令面板 外框 | palette-light-windows.png, combobox 底 y184 #D9D9DD(= 10% 黑叠 #EBEBF0 填充, 非描边) | 0.5 + #1a000000 | 不变 | 不动:玻璃 + backdropBlur(D-18)
+components/CmdkPanels.ets:385 | 命令面板 内层 | 同上 | 0.5 + #1a000000 | 不变 | 不动(同上;另:此处写死色值未走 tc(), 深浅靠 Th.isDark 三元, 登记待下一棒改令牌)
+pages/SettingsPage.ets:661 | 设置-通用 开关(减弱动效) 描边 | settings-general-light-windows.png, x835, y207 #E2E2E2 顶 / y223 #E1E1E1 底(FIX-35 对过) | 0.5 + toggleStroke | 顶 y206 #E1E1E1(差 1);底 y227 #E0E0E0(色差 1, 位置比 Windows 低 4) | 不动:描边色已对(差 1);底边位置差 4 是开关轨道几何(FIX-35 范围, 任务书禁动)
+pages/SettingsPage.ets:682 | 设置-通用 开关(减少透明度) 描边 | 同上(第二个开关同构) | 0.5 + toggleStroke | 同上 | 不动(同上)
+菜单描边 | ⚠️ D-18 | — | — | — | 不动(任务书禁动)
+开关圆钮投影 | ⚠️ 已登记 | — | — | — | 不动(任务书禁动)
+
+== c. 投影(只有检查器两个按钮) ==
+FilesPane.ets:294 弹出钮 shadow-sm | 已有(FIX-39 加) | Windows y162 #E8E8E8 / y163 #FBFBFB | 深开鸿 y161 #F8F8F8 / y162 #F7F7F7 | 差 16:ArkUI .shadow radius 1 offsetY 1 6% 黑被摊到 2 行各 ~3%,Windows 0 1px 2px 是 y+1 满色 | 保留;备注 1
+FilesPane.ets:335 浏览钮 shadow-sm | 本棒新增 | Windows y198 #E8E8E8 / y199 #FBFBFB | 深开鸿 y197 #F5F5F3 / y198 #FBFBF9 | 差 13 / 0 | 改了;备注 1
+
+== 深色(无 Windows 基准, 按令牌等效色, 验收 ≤8;证据图 evidence/ohos/v7/v7-fix40-hairline-dark.jpeg = 深色总览) ==
+GroupHairline | 深色总览 运行时组 行2-行3 | 目标 hairline #3F3F41 | y188 #414143(差 2/0/2) | ✅
+GroupHairline | 深色总览 行1-行2 | 目标 #3F3F41 | y160 #2F2F31 / y161 #303032(无线:jpeg 量化把 1px #3F3F41 压没, 卡底 #2F2F31) | ⚠️ 浅色同位置有线(#E7E7E7), 深色线与卡底对比只有 16 级, 设备 jpeg 有损;未换 png 验证
+FilesPane.ets:292 弹出钮 | 深色文件页(x1050) 顶 / 底 | 目标 stroke #4E4E4E | y133 #515153 / y160 #4E4E50(差 ≤3) | ✅
+FilesPane.ets:314 输入框 | 深色文件页 顶 / 底 | 目标 #4E4E4E | y169 #4F4F51 / y196 #4F4F51(差 ≤3) | ✅
+FilesPane.ets:332 浏览钮 | 深色文件页(x1120) 顶 / 底 | 目标 stroke #4E4E4E | y169 #535355 / y196 #4D4D4F(差 ≤5) | ✅
+
+== 备注 ==
+1. shadow-sm 偏淡:ShadowTok.lightSm = radius 1 / offsetY 1 / #0f000000(6%)。Windows 0 1px 2px 6% 在 y+1 渲染成 #E8E8E8(≈10% 黑), y+2 #FBFBFB。要对上需 offsetY 1 + radius 0 + 色 #1a000000;本棒范围是「补 shadow-sm」不是调投影曲线, 留给下一棒(影响全项目所有 .shadow('sm') 调用点)。
+2. 像素位置差 1(弹出钮顶 y133 对 134;输入框 y169 对 170):深开鸿控件 bounds 比 Windows 高 1([996,133,142,28] 对 [992,134,146,28]),FIX-39 已登记;描边色本身差 ≤3。
+3. 分隔线布局:本平台 Divider 布局高取整(0.5 → 占 0, 1 → 占 1)。只改 strokeWidth 1 会把行距撑到 31(证据页累积下移 5px, zk-insp-bounds 6 项超差);height(0.5) 把线裁成半像素(回到 #FAFAFA);margin -0.25 取整成 -1(行距 29);margin top -1 线落到上一行底 y158。最终 margin{top 1, bottom -2}:净高 0, 线落 y160 = Windows(top 1 补首行盒 [129,159) 对 [130,160) 的 GroupHeading 行高取整差)。
+4. 结构:重拍后 zk-insp-bounds overview 13/15(两项 = 会话 id 按钮宽 85 对 104 + 「已完成」右对齐 x 差 12, 都是数据差, 与改前一致)/ evidence 18/18 / files 9/9;parity-diff 三页 缺失 0 / 多余 0 / 顺序 0。
+5. 重拍清单(成品图, 演示态浅色中文 1160x696):inspector-overview / evidence / files-light-ohos.jpeg(卡区逐像素比旧图:线所在行 319–324 px 变化, 其余行是 jpeg 文字抗锯齿噪声)、settings-general-light-ohos.jpeg(y164/200/236 各 555 px 变化)、settings-general-light-ohos.jpeg 用 fix40-dev settings 子命令(先开设置页再 parity-dump --shot)拍;parity-dump 不识别 settings-* surface, 它导出的 ohos-settings-*.json 是主界面区域 → 已 git checkout 还原, 成品图只认 jpeg。像素有变的界面:总览 / 证据 / 文件 / 设置通用(四处都重拍);日志 / 远程 / 变更 / 设置其它页签用了同一 GroupHairline 组件, 像素必有变但本棒未重拍(任务书清单未列)→ 点名待下一棒。

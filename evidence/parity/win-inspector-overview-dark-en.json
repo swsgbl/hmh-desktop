@@ -1,0 +1,240 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "Overview",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Files",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Diff",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Evidence",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Logs",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Remote",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Repos",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-overview",
+      "items": [
+        {
+          "role": "text",
+          "name": "Runtime",
+          "bounds": [
+            817,
+            104,
+            51,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Host state",
+          "bounds": [
+            825,
+            138,
+            57,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Connected",
+          "bounds": [
+            1071,
+            137,
+            67,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Runtime version",
+          "bounds": [
+            825,
+            168,
+            90,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-0.0.0",
+          "bounds": [
+            1076,
+            167,
+            62,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Mode",
+          "bounds": [
+            825,
+            198,
+            32,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake",
+          "bounds": [
+            1112,
+            197,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Session",
+          "bounds": [
+            817,
+            238,
+            49,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Sessions",
+          "bounds": [
+            825,
+            272,
+            50,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "1",
+          "bounds": [
+            1133,
+            271,
+            5,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Current session",
+          "bounds": [
+            825,
+            302,
+            88,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "web-mx88p08s",
+          "bounds": [
+            1028,
+            299,
+            110,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Run state",
+          "bounds": [
+            825,
+            332,
+            52,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Completed",
+          "bounds": [
+            1072,
+            331,
+            66,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Tool traces are collapsed by default; missing evidence shows \"No data\", never a fake 0.",
+          "bounds": [
+            817,
+            373,
+            303,
+            34
+          ]
+        }
+      ]
+    }
+  ]
+}

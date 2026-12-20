@@ -1,0 +1,45 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-workspace",
+      "items": [
+        {
+          "role": "text",
+          "name": "Choose a workspace",
+          "bounds": [
+            184,
+            55,
+            110,
+            14
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "demo-workspace C:\\demo",
+          "bounds": [
+            176,
+            72,
+            254,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Add workspace…",
+          "bounds": [
+            176,
+            105,
+            254,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

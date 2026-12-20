@@ -1,0 +1,95 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "Installing hmh CLI…",
+          "bounds": [
+            302,
+            267,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "text",
+          "name": "No hmh CLI detected — installation started automatically",
+          "bounds": [
+            314,
+            314,
+            239,
+            34
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Use the built-in kernel instead",
+          "bounds": [
+            595,
+            322,
+            170,
+            19
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Demo mode",
+          "bounds": [
+            777,
+            322,
+            69,
+            19
+          ]
+        },
+        {
+          "role": "text",
+          "name": "npm install @hmharness/cli → ~/.hmharness-global(verify 模拟,不落盘)",
+          "bounds": [
+            302,
+            388,
+            427,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "检查 npm…(verify 模拟) npm install @hmharness/cli → ~/.hmharness-global(verify 模拟,不落盘)",
+          "bounds": [
+            314,
+            428,
+            463,
+            32
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Back",
+          "bounds": [
+            292,
+            499,
+            68,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Cancel",
+          "bounds": [
+            362,
+            499,
+            69,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

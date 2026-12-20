@@ -1,0 +1,65 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-session",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "重命名…",
+          "bounds": [
+            225,
+            225,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "置顶",
+          "bounds": [
+            225,
+            247,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "导出 Markdown",
+          "bounds": [
+            225,
+            269,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "归档(可恢复)",
+          "bounds": [
+            225,
+            302,
+            190,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "移到废纸篓(可恢复)",
+          "bounds": [
+            225,
+            324,
+            190,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

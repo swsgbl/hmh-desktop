@@ -1,0 +1,40 @@
+FIX-30 键帽像素报告(浅色中文 1160x696, --solid --panel; 快捷键面板 12 键帽 + 命令面板搜索行 Esc)
+日期: 2026-12-06  HEAD d20a880  设备: KaihongOS <真宿主版本> VM <验证机地址>
+
+量法(两端同一套): 无损 PNG(深开鸿 uitest screenCap → 裁 106,42 1160x696; Windows 基准 evidence/parity/shortcuts-light-windows.png)
+  键帽底色两端同为 #dddde2(lum 223), 面板底 lum 237 → 键帽像素 = lum∈[212,229]
+  宽 = 行区间内逐列底色占比≥0.3 的连续段(边缘列占比 0.00, 边界锐利)
+  高 = 沿无字内边距列 lum 序列: 两端均为 18 行(Windows y183-200 全 223 含文字; 深开鸿 y185-200 16 行纯底 + y184/y201 两行圆角过渡 229-231)
+  脚本: .hm-tmp/fix30-shot.mjs(拍) / fix30-pix5.mjs(深开鸿) / fix30-pixw.mjs(Windows) / fix30-one.mjs(单键)
+
+Windows 基准: panels.css L154 .shortcut-key{padding:1px 6px;border-radius:5px}; font 简写 `var(--hmh-text-callout) var(--hmh-font-mono)` 无效
+  → 继承 .cmdk-item L141 / .shortcut-row L152 的 --hmh-text-body(tokens.css L30) = 400 13px/16px sans
+  → 键帽底色 = 文字 13px/16 + 内边距 1px 6px = 高 18, 宽 = 文字宽 + 12
+深开鸿改动: components/CmdkPanels.ets 三处键帽 fontSize 12(无行高) → fontSize 13 + lineHeight 16 (commit d20a880)
+  L188 搜索行 Esc / L234 命令面板条目键帽 / L351 快捷键面板行键帽; 内边距 1/6/5 与圆角 5 未动(已同 Windows)
+
+键帽             Windows底色   改前(12px)   改后(13/16)   Δ改后    Δ改前
+                    w×h          w×h          w×h
+Ctrl + K           58×18         54×16         57×18      -1 ✓    -4
+Ctrl + N           59×18         54×16         58×18      -1 ✓    -5
+Ctrl + ,           53×18         48×16         51×18      -2 ✓    -5
+Ctrl + B           58×18         53×16         57×18      -1 ✓    -5
+Ctrl + Alt + I     85×18         77×16         82×18      -3 ✗    -8
+Ctrl + F           57×18         52×16         55×18      -2 ✓    -5
+Ctrl + /           54×18         50×16         53×18      -1 ✓    -4
+↑ ↓ Enter          72×18         72×16         77×18      + 5 ✗    + 0
+Enter              44×18         42×16         44×18      + 0 ✓    -2
+Shift + Enter      87×18         81×16         86×18      -1 ✓    -6
+Ctrl + Enter       81×18         75×16         80×18      -1 ✓    -6
+Esc                34×18         31×16         32×18      -2 ✓    -3
+
+快捷键面板: 10/12 键帽底色宽落在 ±2px; 高 18 = 18 全部一致
+  超差 2 个: Ctrl + Alt + I −3(三段文字+两个「 + 」累积, HarmonyOS Sans 空格/+ 略窄于 Inter);
+            ↑ ↓ Enter +5(HarmonyOS Sans 的 ↑↓ 箭头字形比 Inter 宽, 单箭头约 +2.5)
+  两者均为平台字体度量约束(字号已与 Windows 同 13/16, 其余 10 个 −2~0); 若强行拟合需逐键帽缩放, 不做
+  改前(12px)Δ: -4 -5 -5 -5 -8 -5 -4 0 -2 -6 -6 -3 → 普遍 −2~−8(任务书「窄约 10%」)
+
+命令面板搜索行 Esc: Windows 底色 34×18 (x814-847, y153-170) vs 深开鸿改后 32×18 (x815-846, y154-171) → Δw −2 ✓ Δh 0 ✓; 改前 31 → Δ−3
+  (Windows palette json 文字节点 [820,154,22,16]; 深开鸿改后节点 [815,154,32,18])
+
+成品图: evidence/parity/shortcuts-light-ohos.jpeg / palette-light-ohos.jpeg(重拍); evidence/ohos/v7/v7-fix30-keycaps-light.jpeg(两端键帽列 3× 放大, 上 Windows 下深开鸿)

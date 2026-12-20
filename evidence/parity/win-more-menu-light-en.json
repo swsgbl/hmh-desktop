@@ -1,0 +1,95 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-more",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "New session Ctrl+N",
+          "bounds": [
+            789,
+            55,
+            216,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Settings… Ctrl+,",
+          "bounds": [
+            789,
+            77,
+            216,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Keyboard Shortcuts Ctrl+/",
+          "bounds": [
+            789,
+            99,
+            216,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Phone Remote Control",
+          "bounds": [
+            789,
+            132,
+            216,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Language",
+          "bounds": [
+            789,
+            154,
+            216,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Check for Updates…",
+          "bounds": [
+            789,
+            187,
+            216,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "About HMH Desktop",
+          "bounds": [
+            789,
+            209,
+            216,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Quit",
+          "bounds": [
+            789,
+            242,
+            216,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

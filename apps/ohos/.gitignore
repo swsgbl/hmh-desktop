@@ -1,2 +1,4 @@
 .hvigor/
 entry/build/
+local.properties
+scripts/baseline-api23.hap

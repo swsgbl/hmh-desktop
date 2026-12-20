@@ -1,0 +1,105 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "选择运行时",
+          "bounds": [
+            302,
+            230,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "group",
+          "name": "选择运行时",
+          "bounds": [
+            302,
+            268,
+            556,
+            174
+          ]
+        },
+        {
+          "role": "button",
+          "name": "下载安装完整 hmh CLI(推荐) 从 npm registry 安装到 ~/.hmharness-global(仅用户目录,不碰系统;镜像自动回退)",
+          "bounds": [
+            302,
+            268,
+            556,
+            54
+          ]
+        },
+        {
+          "role": "button",
+          "name": "使用内置精简内核 离线可用,立即连接(内置 hmharness )",
+          "bounds": [
+            302,
+            328,
+            556,
+            54
+          ]
+        },
+        {
+          "role": "button",
+          "name": "跳过(演示模式) 假数据体验界面,稍后可从设置重新配置",
+          "bounds": [
+            302,
+            388,
+            556,
+            54
+          ]
+        },
+        {
+          "role": "text",
+          "name": "默认使用全局配置 ~/.hmharness:与 CLI / TUI / 网页版 7788 共享同一份配置、Provider 与会话历史。",
+          "bounds": [
+            314,
+            463,
+            518,
+            34
+          ]
+        },
+        {
+          "role": "button",
+          "name": "上一步",
+          "bounds": [
+            292,
+            536,
+            77,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "取消",
+          "bounds": [
+            371,
+            536,
+            52,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "开始安装",
+          "bounds": [
+            780,
+            536,
+            78,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

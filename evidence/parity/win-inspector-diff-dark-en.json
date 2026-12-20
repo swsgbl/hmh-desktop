@@ -1,0 +1,180 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "Overview",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Files",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Diff",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Evidence",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Logs",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Remote",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Repos",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-diff",
+      "items": [
+        {
+          "role": "text",
+          "name": "Git changes",
+          "bounds": [
+            817,
+            104,
+            74,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "C:\\demo (2 git changes, read-only)",
+          "bounds": [
+            817,
+            130,
+            196,
+            15
+          ]
+        },
+        {
+          "role": "img",
+          "name": "Modified (M)",
+          "bounds": [
+            825,
+            147,
+            18,
+            18
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Modified",
+          "bounds": [
+            851,
+            149,
+            56,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "src/app.ts",
+          "bounds": [
+            915,
+            149,
+            70,
+            14
+          ]
+        },
+        {
+          "role": "img",
+          "name": "Added (A)",
+          "bounds": [
+            825,
+            169,
+            18,
+            18
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Added",
+          "bounds": [
+            851,
+            171,
+            35,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "docs/notes.md",
+          "bounds": [
+            894,
+            171,
+            90,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "src/app.ts | 12 +++++++--- docs/notes.md | 4 ++++ 2 files changed, 16 insertions(+), 3 deletions(-)",
+          "bounds": [
+            825,
+            200,
+            264,
+            68
+          ]
+        }
+      ]
+    }
+  ]
+}

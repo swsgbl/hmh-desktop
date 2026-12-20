@@ -1,0 +1,590 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "toolbar",
+      "items": [
+        {
+          "role": "button",
+          "name": "Collapse sidebar",
+          "bounds": [
+            8,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "New session",
+          "bounds": [
+            52,
+            12,
+            119,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Choose a workspace",
+          "bounds": [
+            171,
+            12,
+            22,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "New session",
+          "bounds": [
+            201,
+            19,
+            71,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Session actions",
+          "bounds": [
+            276,
+            16,
+            20,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Demo mode",
+          "bounds": [
+            300,
+            15,
+            87,
+            22
+          ]
+        },
+        {
+          "role": "img",
+          "name": "Connected · runtime fake-0.0.0 · 127.0.0.1:56589",
+          "bounds": [
+            752,
+            22,
+            8,
+            8
+          ]
+        },
+        {
+          "role": "button",
+          "name": "fake-m",
+          "bounds": [
+            774,
+            12,
+            92,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Hide context",
+          "bounds": [
+            878,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Settings",
+          "bounds": [
+            926,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "More",
+          "bounds": [
+            974,
+            8,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "items": [
+        {
+          "role": "textbox",
+          "name": "Search sessions…",
+          "bounds": [
+            8,
+            60,
+            210,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Filter sessions by status:All",
+          "bounds": [
+            224,
+            60,
+            32,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-workspace",
+          "bounds": [
+            8,
+            94,
+            248,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo 1 sessions",
+          "bounds": [
+            6,
+            130,
+            252,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "New session 2026-12-04 00:22",
+          "bounds": [
+            16,
+            154,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Pin session web-mx88omr4",
+          "bounds": [
+            207,
+            157,
+            12,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Export session web-mx88omr4 as Markdown",
+          "bounds": [
+            220,
+            157,
+            12,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Archive session web-mx88omr4",
+          "bounds": [
+            233,
+            157,
+            12,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Delete session web-mx88omr4 (move to trash)",
+          "bounds": [
+            246,
+            157,
+            12,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stream",
+      "items": [
+        {
+          "role": "text",
+          "name": "Add a code block with a copy button",
+          "bounds": [
+            503,
+            81,
+            259,
+            19
+          ]
+        },
+        {
+          "role": "button",
+          "name": "read_file 1ms",
+          "bounds": [
+            288,
+            122,
+            170,
+            30
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Done. Summary of the change:",
+          "bounds": [
+            288,
+            168,
+            220,
+            19
+          ]
+        },
+        {
+          "role": "heading",
+          "name": "Notes",
+          "bounds": [
+            288,
+            202,
+            488,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Added the parseBlocks parser",
+          "bounds": [
+            310,
+            232,
+            215,
+            19
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Code blocks get a copy button",
+          "bounds": [
+            310,
+            268,
+            217,
+            19
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Copy code",
+          "bounds": [
+            746,
+            304,
+            24,
+            24
+          ]
+        },
+        {
+          "role": "text",
+          "name": "export const answer = 42;",
+          "bounds": [
+            300,
+            310,
+            174,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "1 turns · 1 tool calls",
+          "bounds": [
+            288,
+            358,
+            87,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "Overview",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Files",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Diff",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Evidence",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Logs",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Remote",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Repos",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-overview",
+      "items": [
+        {
+          "role": "text",
+          "name": "Runtime",
+          "bounds": [
+            817,
+            104,
+            51,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Host state",
+          "bounds": [
+            825,
+            138,
+            57,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Connected",
+          "bounds": [
+            1071,
+            137,
+            67,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Runtime version",
+          "bounds": [
+            825,
+            168,
+            90,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-0.0.0",
+          "bounds": [
+            1076,
+            167,
+            62,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Mode",
+          "bounds": [
+            825,
+            198,
+            32,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake",
+          "bounds": [
+            1112,
+            197,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Session",
+          "bounds": [
+            817,
+            238,
+            49,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Sessions",
+          "bounds": [
+            825,
+            272,
+            50,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "1",
+          "bounds": [
+            1133,
+            271,
+            5,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Current session",
+          "bounds": [
+            825,
+            302,
+            88,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "web-mx88omr4",
+          "bounds": [
+            1027,
+            299,
+            111,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Run state",
+          "bounds": [
+            825,
+            332,
+            52,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Completed",
+          "bounds": [
+            1072,
+            331,
+            66,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Tool traces are collapsed by default; missing evidence shows \"No data\", never a fake 0.",
+          "bounds": [
+            817,
+            373,
+            303,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "id": "composer",
+      "items": [
+        {
+          "role": "button",
+          "name": "Add attachment",
+          "bounds": [
+            288,
+            623,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "Task input",
+          "bounds": [
+            324,
+            615,
+            416,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Send",
+          "bounds": [
+            748,
+            623,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter to send · Shift+Enter for a new line",
+          "bounds": [
+            439,
+            675,
+            187,
+            12
+          ]
+        }
+      ]
+    }
+  ]
+}

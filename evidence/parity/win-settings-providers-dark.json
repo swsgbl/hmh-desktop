@@ -1,0 +1,250 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "通用",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "外观",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "内核",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "审批",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "模型服务",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "关于",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-providers",
+      "items": [
+        {
+          "role": "text",
+          "name": "Provider(runtime config.json;密钥只显示末四位)",
+          "bounds": [
+            298,
+            102,
+            290,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "demo",
+          "bounds": [
+            306,
+            134,
+            35,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-m",
+          "bounds": [
+            351,
+            134,
+            43,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "密钥 ····1234",
+          "bounds": [
+            781,
+            134,
+            73,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "demo-vision",
+          "bounds": [
+            306,
+            162,
+            78,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-m-vision",
+          "bounds": [
+            394,
+            162,
+            85,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "密钥 ····5678",
+          "bounds": [
+            779,
+            162,
+            75,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "保存 Provider",
+          "bounds": [
+            298,
+            202,
+            81,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Provider 名称",
+          "bounds": [
+            306,
+            242,
+            80,
+            16
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "Provider 名称",
+          "bounds": [
+            418,
+            236,
+            436,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Base URL",
+          "bounds": [
+            306,
+            278,
+            58,
+            16
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "Base URL",
+          "bounds": [
+            418,
+            272,
+            436,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "模型",
+          "bounds": [
+            306,
+            314,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "模型",
+          "bounds": [
+            418,
+            308,
+            436,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "API Key",
+          "bounds": [
+            306,
+            350,
+            47,
+            16
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "API Key",
+          "bounds": [
+            418,
+            344,
+            436,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "保存 Provider",
+          "bounds": [
+            749,
+            388,
+            93,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

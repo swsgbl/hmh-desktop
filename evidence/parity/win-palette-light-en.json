@@ -1,0 +1,195 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "palette",
+      "items": [
+        {
+          "role": "combobox",
+          "name": "Search commands",
+          "bounds": [
+            336,
+            139,
+            470,
+            45
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Esc",
+          "bounds": [
+            820,
+            154,
+            22,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "Session",
+          "bounds": [
+            306,
+            191,
+            541,
+            85
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Session",
+          "bounds": [
+            314,
+            199,
+            42,
+            14
+          ]
+        },
+        {
+          "role": "option",
+          "name": "New session Ctrl+N",
+          "bounds": [
+            306,
+            216,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "Stop current task",
+          "bounds": [
+            306,
+            246,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "group",
+          "name": "View",
+          "bounds": [
+            306,
+            276,
+            541,
+            145
+          ]
+        },
+        {
+          "role": "text",
+          "name": "View",
+          "bounds": [
+            314,
+            284,
+            26,
+            14
+          ]
+        },
+        {
+          "role": "option",
+          "name": "Toggle Sidebar Ctrl+B",
+          "bounds": [
+            306,
+            301,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "Toggle Inspector Ctrl+Alt+I",
+          "bounds": [
+            306,
+            331,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "Open Settings Ctrl+,",
+          "bounds": [
+            306,
+            361,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "Keyboard Shortcuts Ctrl+/",
+          "bounds": [
+            306,
+            391,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "group",
+          "name": "Inspector",
+          "bounds": [
+            306,
+            421,
+            541,
+            235
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Inspector",
+          "bounds": [
+            314,
+            429,
+            50,
+            14
+          ]
+        },
+        {
+          "role": "option",
+          "name": "Context: Overview",
+          "bounds": [
+            306,
+            446,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "Context: Files",
+          "bounds": [
+            306,
+            476,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "Context: Diff",
+          "bounds": [
+            306,
+            506,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "text",
+          "name": "arrows to select, Enter to run, Esc to close",
+          "bounds": [
+            312,
+            538,
+            196,
+            12
+          ]
+        }
+      ]
+    }
+  ]
+}

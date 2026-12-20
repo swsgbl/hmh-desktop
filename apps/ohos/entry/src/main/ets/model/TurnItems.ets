@@ -11,6 +11,8 @@ export class ToolItem {
   argsPreview: string = ''
   status: ToolStatus = 'running'
   resultPreview: string = ''
+  startedAtMs: number = 0     // 开卡时刻(epoch ms); 0 = 无数据
+  durationMs: number = -1     // 耗时 ms; -1 = 未知(running 或无时钟)
 }
 
 export class TurnSumItem {
@@ -95,7 +97,8 @@ export function initialTurnItems(): TurnItemsState {
   return new TurnItemsState()
 }
 
-export function onTool(s: TurnItemsState, name: string, args: Object | null): TurnItemsState {
+export function onTool(s: TurnItemsState, name: string, args: Object | null, nowMs: number = 0): TurnItemsState {
+  const now = nowMs > 0 ? nowMs : Date.now()
   const next = new TurnItemsState()
   next.items = s.items.slice()
   next.openTool = new Map<string, number>(s.openTool)
@@ -113,6 +116,8 @@ export function onTool(s: TurnItemsState, name: string, args: Object | null): Tu
   item.argsPreview = previewArgs(args)
   item.status = 'running'
   item.resultPreview = ''
+  item.startedAtMs = now
+  item.durationMs = -1
   const arr = next.items.slice()
   arr.push(item)
   next.items = arr
@@ -122,7 +127,9 @@ export function onTool(s: TurnItemsState, name: string, args: Object | null): Tu
   return next
 }
 
-export function onToolResult(s: TurnItemsState, name: string, isError: boolean, preview: string): TurnItemsState {
+export function onToolResult(s: TurnItemsState, name: string, isError: boolean, preview: string,
+  nowMs: number = 0): TurnItemsState {
+  const now = nowMs > 0 ? nowMs : Date.now()
   const next = new TurnItemsState()
   next.toolArgs = new Map<string, Object>(s.toolArgs)
   const idx = name !== '' ? s.openTool.get(name) : undefined
@@ -147,6 +154,8 @@ export function onToolResult(s: TurnItemsState, name: string, isError: boolean, 
     upd.argsPreview = old.argsPreview
     upd.status = isError ? 'error' : 'ok'
     upd.resultPreview = preview.length > 200 ? preview.substring(0, 200) : preview
+    upd.startedAtMs = old.startedAtMs
+    upd.durationMs = old.startedAtMs > 0 ? Math.max(0, now - old.startedAtMs) : -1
     arr[idx] = upd
   }
   next.items = arr
@@ -197,10 +206,18 @@ export function onRunStart(s: TurnItemsState): TurnItemsState {
   return initialTurnItems()
 }
 
-export function turnSumText(turns: number, toolUses: number, tokens: number): string {
-  let s = `${turns} 回合 · ${toolUses} 次工具`
-  if (tokens > 0) {
-    s += ` · ${tokens} tokens`
+/** 耗时格式化(工具折叠行右端): <1s → "320ms", 否则 "1.4s"/"12s"; 未知(-1) → '' */
+export function durationText(durationMs: number): string {
+  if (durationMs < 0) {
+    return ''
   }
-  return s
+  if (durationMs < 1000) {
+    return Math.round(durationMs) + 'ms'
+  }
+  return (durationMs / 1000).toFixed(durationMs < 10000 ? 1 : 0) + 's'
+}
+
+export function turnSumText(sumTpl: string, sumTokTpl: string, turns: number, toolUses: number, tokens: number): string {
+  const s = (tokens > 0 ? sumTokTpl : sumTpl).replace('{t}', turns.toString()).replace('{c}', toolUses.toString())
+  return tokens > 0 ? s.replace('{k}', tokens.toString()) : s
 }

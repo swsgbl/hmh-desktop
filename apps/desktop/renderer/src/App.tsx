@@ -1,121 +1,61 @@
 /**
  * HMH Desktop renderer(阶段E+ M4/M5)。
  * 左栏会话导航 / 中栏聊天流(流式 delta、工具折叠卡、审批卡)/ 右 Context Dock
- * (Overview / Files / Evidence)/ 底部 Composer。
- * 所有外部字符串只按文本渲染(React 文本节点天然转义)。
- * 事件按 sessionId 过滤;审批的权威在 runtime,UI 只转述与转发;
- * Files/Evidence 的路径与数据全部来自后端授权 DTO。
+ * (Overview / Files / Diff / Evidence / Logs / Remote / Repos)/ 底部 Composer。
+ * 界面组件在 components/(工具栏 / 侧栏 / 检查器 / 设置 / 命令面板 / 聊天流),
+ * 浮层原语在 ui/(菜单 / 浮层 / Tooltip / Toast / Esc 层级栈)。
+ * 审批的权威在 runtime,UI 只转述与转发;Files/Evidence 的路径与数据全部来自后端授权 DTO。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactElement } from 'react';
+import { INITIAL_PROVIDER_SETUP, providerInputOf, providerSetupReducer } from '@hmh-desktop/contracts';
 import type { EventEnvelope, RunStatus } from '@hmh-desktop/contracts';
-import { bridge, type BridgeState, type DiffDto, type FsListDto, type FsReadDto, type ProviderDetailDto, type SessionPreviewDto, type UpdateStateDto, type WorkspaceDto } from './bridge.ts';
+import { bridge, type BridgeState, type DiffDto, type FsListDto, type ProviderDetailDto, type UpdateStateDto, type WorkspaceDto } from './bridge.ts';
+import { useChrome } from './chrome.ts';
 import { useLocale } from './i18n.ts';
-import { Icon } from './icons.tsx';
-import { useTheme, type Theme } from './theme.ts';
+import { needsModelSetup, providerSavedHint, saveProviderThenSelect } from './model-route.ts';
+import { appendFailure, classifyFailure } from './failures.ts';
+import { decideApprovalCard, parseApprovalDone } from './approval-decision.ts';
+import {
+  appendItem, appendThinking, closeThinking, findEcho, isEchoOf, isQueuedReply, reduceWait,
+  QUEUE_FALLBACK_MS, STOP_GRACE_MS, type WaitState,
+} from './run-feedback.ts';
+import { runtimeFallbackToast } from './runtime-fallback.ts';
+import { createBridgeRenameLedger, listedTitle, type RenameLedger } from './rename-reconcile.ts';
+import { useReduceMotion, useTheme } from './theme.ts';
 import { SetupWizard } from './SetupWizard.tsx';
-import { ForgePanel, RepoSlashPanel } from './ForgePanel.tsx';
+import { RepoSlashPanel } from './ForgePanel.tsx';
+import { ChatStream, type Item, type StreamEdges } from './components/ChatStream.tsx';
+import { Composer } from './components/Composer.tsx';
+import { CommandPalette, ShortcutsPanel, type Command } from './components/CommandPalette.tsx';
+import { DOCK_TABS, Inspector, type DockTab, type FsPreview, type RemoteWebDto } from './components/Inspector.tsx';
+import { SettingsPanel, type SettingsTab } from './components/SettingsPanel.tsx';
+import { Sidebar, type SessionOp, type SessionRow, type StatusFilter } from './components/Sidebar.tsx';
+import { Toolbar, type WsMenuApi } from './components/Toolbar.tsx';
+import { closeAllLayers, closeTopLayer, useEscapeLayer } from './ui/layers.ts';
+import { mi, sep, type MenuEntry } from './ui/Menu.tsx';
+import { boxOf, type Box } from './ui/position.ts';
+import { ToastHost, useToast } from './ui/Toast.tsx';
+import { TooltipHost } from './ui/Tooltip.tsx';
 
-interface SessionRow {
-  id: string;
-  title: string;
-  task: string;
-  outcome: string;
-  turns: number;
-  toolUses: number;
-  updatedAt: string;
-  cwd: string;
-}
-
-type Item =
-  | { kind: 'user'; id: string; text: string }
-  | { kind: 'assistant'; id: string; text: string }
-  | { kind: 'tool'; id: string; name: string; argsPreview: string; outputPreview?: string; isError?: boolean }
-  | { kind: 'approval'; id: string; approvalId: string; tool: string; argsPreview: string; risk: string }
-  | { kind: 'artifact'; id: string; relPath: string; title: string }
-  | { kind: 'turnsum'; id: string; turns: number; tools: number; tokens: number | null }
-  | { kind: 'error'; id: string; code: string; message: string; sessionId: string; runId: string };
-
-type DockTab = 'overview' | 'files' | 'diff' | 'evidence' | 'logs' | 'remote' | 'repos';
-
-/** 更新横幅的字节/速度格式化(112147199 → "107.0 MB";速度 → "2.1 MB/s")。 */
-function fmtBytes(n: number): string {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(0)} KB`;
-  return `${n} B`;
-}
-
-/** HIG P3(RFC §3):turn 文本切分——fenced(```)代码块独立成段,
- *  代码段进内滚动容器(.turn-code)不再撑长卡片,正文段保持通排。纯渲染层,不碰数据流。 */
-interface TurnChunk { kind: 'text' | 'code'; body: string }
-
-function splitCodeChunks(text: string): TurnChunk[] {
-  const chunks: TurnChunk[] = [];
-  let buf: string[] = [];
-  let inCode = false;
-  const flush = (): void => {
-    if (buf.length === 0) return;
-    chunks.push({ kind: inCode ? 'code' : 'text', body: buf.join('\n') });
-    buf = [];
-  };
-  for (const line of text.split('\n')) {
-    if (line.trim().startsWith('```')) {
-      flush();
-      inCode = !inCode;
-      continue;
-    }
-    buf.push(line);
-  }
-  flush(); // 流式中未闭合的 fence 同样收敛进 code 段(容器内增长,历史不重排)
-  return chunks;
-}
-
-function TurnText({ text, cursor }: { text: string; cursor?: React.ReactNode }): React.ReactElement {
-  const chunks = splitCodeChunks(text).filter((c) => c.body !== '');
+export function App(): ReactElement {
   return (
-    <>
-      {chunks.length === 0 && cursor !== undefined && <p className="turn-text">{cursor}</p>}
-      {chunks.map((c, i) => c.kind === 'code' ? (
-        <pre key={i} className="turn-code">{c.body}</pre>
-      ) : (
-        <p key={i} className="turn-text">{i === chunks.length - 1 && cursor !== undefined ? <>{c.body}{cursor}</> : c.body}</p>
-      ))}
-    </>
+    <TooltipHost>
+      <ToastHost>
+        <AppInner />
+      </ToastHost>
+    </TooltipHost>
   );
 }
 
-/** HIG P3(RFC §3 ApprovalCard)展示层结构化:从 argsPreview 提取目标
- *  (path/command 等常见参数键);解析不出时截首行摘要。权威判定在 runtime。 */
-function approvalTargetOf(argsPreview: string): string {
-  try {
-    const a = JSON.parse(argsPreview) as Record<string, unknown>;
-    for (const k of ['path', 'file', 'target', 'dest', 'cwd', 'command', 'cmd', 'url']) {
-      const v = a[k];
-      if (typeof v === 'string' && v !== '') return v;
-    }
-  } catch { /* 非 JSON 参数 */ }
-  return (argsPreview.split('\n')[0] ?? '').slice(0, 120);
-}
-
-/** 权限范围标签键:按工具名推断(展示层文案;不替代 runtime 审批门)。 */
-type ApprovalScope = 'write' | 'delete' | 'exec' | 'read' | 'net' | 'tool';
-
-function approvalScopeOf(tool: string): ApprovalScope {
-  const t = tool.toLowerCase();
-  if (/(delete|remove|trash|drop)/.test(t)) return 'delete';
-  if (/(write|create|mkdir|rename|move|patch|edit)/.test(t)) return 'write';
-  if (/(exec|shell|bash|cmd|powershell|spawn|run)/.test(t)) return 'exec';
-  if (/(fetch|http|web|net|curl|request)/.test(t)) return 'net';
-  if (/(read|list|glob|search|stat|grep|find)/.test(t)) return 'read';
-  return 'tool';
-}
-
-export function App(): React.ReactElement {
+function AppInner(): ReactElement {
   const { locale, L, setLocale } = useLocale();
   const { theme, setTheme } = useTheme();
+  const { reduceMotion, setReduceMotion } = useReduceMotion();
+  const { material } = useChrome();
+  const { toast } = useToast();
   const [state, setState] = useState<BridgeState | null>(null);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [activeSession, setActiveSession] = useState<string>('');
+  const [activeSession, setActiveSession] = useState('');
   const [items, setItems] = useState<Item[]>([]);
   const [streaming, setStreaming] = useState('');
   const [runStatus, setRunStatus] = useState<RunStatus | null>(null);
@@ -128,16 +68,18 @@ export function App(): React.ReactElement {
   // Files 面板(M4)
   const [fsPath, setFsPath] = useState('');
   const [fsData, setFsData] = useState<FsListDto | null>(null);
-  const [fsPreview, setFsPreview] = useState<{ name: string; text: string; binary: boolean } | null>(null);
+  const [fsPreview, setFsPreview] = useState<FsPreview | null>(null);
   // Evidence 面板(M5)
   const [cog, setCog] = useState<Record<string, unknown> | null>(null);
   // Diff 面板(M4)
   const [diff, setDiff] = useState<DiffDto | null>(null);
   // Logs 面板:runtime 的 line 流(运行日志,最近 200 条)
   const [logs, setLogs] = useState<Array<{ sessionId: string; text: string }>>([]);
-  // Ctrl+K 命令面板 / 设置弹层 / 分页游标 / 本地偏好
+  // Ctrl+K 命令面板 / 设置浮层 / 分页游标 / 本地偏好
   const [cmdOpen, setCmdOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // v5.1 首启安装向导(未配置+未连接过自动弹;设置「重新配置」重入)
   const [wizardOpen, setWizardOpen] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -147,19 +89,26 @@ export function App(): React.ReactElement {
   const [approvalMode, setApprovalMode] = useState<'ask' | 'auto'>('ask');
   // Provider 设置(03 §七)
   const [providers, setProviders] = useState<ProviderDetailDto[]>([]);
-  // 应用内更新横幅(任务 13-C):状态订阅见下方 effect;updateDismissed=
+  // 应用内更新(任务 13-C):状态订阅见下方 effect;updateDismissed=
   // 用户点"稍后"→ 本次会话静默,下次启动再提醒
   const [update, setUpdate] = useState<UpdateStateDto | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [currentModel, setCurrentModel] = useState<string>('');
+  // 是否已从 host 读到过 model:没读到时 currentModel 的空串不代表「没配置」
+  const [modelKnown, setModelKnown] = useState<boolean>(false);
   const [chatProvider, setChatProvider] = useState<string>('');
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const [providerForm, setProviderForm] = useState({ name: '', baseUrl: '', model: '', apiKey: '' });
+  // 配置模型服务(KEY1):设置页与向导共用同一份表单状态(状态机在 contracts)
+  const [providerSetup, dispatchProviderSetup] = useReducer(providerSetupReducer, INITIAL_PROVIDER_SETUP);
+  const [providerAdding, setAdding] = useState(false);
   const [providerHint, setProviderHint] = useState('');
+  // 点开「添加模型服务」= 开始新的一份:上一次保存留下的提示收掉,免得看着像这一份已经存过
+  const setProviderAdding = useCallback((on: boolean): void => { setAdding(on); if (on) setProviderHint(''); }, []);
   // 会话搜索(03 §六)+ 状态过滤(全部/运行中/已完成/失败)
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'running' | 'ok' | 'failed'>('all');
-  // 侧栏收缩(03 §六:左侧导航可收缩;本地偏好)+ 快捷键面板 + 运行中会话集合
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  // 侧栏收缩(03 §六:左侧导航可收缩;本地偏好)+ 运行中会话集合
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try { return window.localStorage.getItem('hmh.sidebarCollapsed') === '1'; } catch { return false; }
   });
@@ -174,11 +123,29 @@ export function App(): React.ReactElement {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  /** 侧栏开关:窄窗=开合抽屉;宽窗=收展(本地偏好)。工具栏按钮 / 菜单 / Ctrl+B 共用。 */
+  const sidebarVisible = narrow ? drawerOpen : !sidebarCollapsed;
+  const toggleSidebar = useCallback((): void => {
+    if (narrow) { setDrawerOpen((v) => !v); return; }
+    setSidebarCollapsed((v) => {
+      try { window.localStorage.setItem('hmh.sidebarCollapsed', v ? '0' : '1'); } catch { /* 私有模式 */ }
+      return !v;
+    });
+  }, [narrow]);
   const [busySessions, setBusySessions] = useState<Set<string>>(new Set());
+  // 发出之后、第一段内容之前的等待(助手占位 + 状态文字);内核回 queued:true 的那条用户消息旁标「排队中」
+  const [wait, setWait] = useState<WaitState | null>(null);
+  const waitRef = useRef<WaitState | null>(null);
+  const [queuedId, setQueuedId] = useState<string | null>(null);
+  /** 排队中收到运行结束,那是前一个运行的:再等这么久任务还没开始,就当内核没排上。 */
+  const queueFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 用户最近一次点停止的会话与时刻:其后不久的运行失败按「已停止」说(内核的停止措辞不可知)。 */
+  const stopRequested = useRef<{ sessionId: string; at: number } | null>(null);
   // 工作区(03 §六)
   const [workspaces, setWorkspaces] = useState<{ current: string; items: WorkspaceDto[] } | null>(null);
   const [wsAddPath, setWsAddPath] = useState('');
+  // 工作区菜单只有一个实例,从工具栏"新建会话 ▾"或侧栏"工作区"行打开(anchor 决定挂在谁下面)
+  const [wsMenuState, setWsMenuState] = useState<{ where: 'toolbar' | 'sidebar'; anchor: Box; keyboard: boolean } | null>(null);
   // @ 附件(03 §六 composer 附件)
   const [attOpen, setAttOpen] = useState(false);
   const [attQuery, setAttQuery] = useState('');
@@ -203,13 +170,77 @@ export function App(): React.ReactElement {
       return next;
     });
   }, []);
-  const streamRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef('');
   activeRef.current = activeSession;
   /** 最近一次本地发送的任务原文(去重键:run.started 的 task 以它结尾即为同一条)。 */
   const sentRef = useRef('');
+  /** 各会话尚未处理的审批卡:只有所属会话在视图中时才上屏,其余经 Toast「查看」跳转后补上。 */
+  const pendingApprovals = useRef(new Map<string, Item[]>());
+  /** 会话流滚动边缘(顶部 / 底部之外还有内容):驱动工具栏下沿与输入区上沿的发丝线。 */
+  const [streamEdge, setStreamEdge] = useState<StreamEdges>({ top: false, bottom: false });
+
+  // ---- 会话重命名(W2):runtime 已知的会话直接持久化;本地新建的会话按线程号改名 runtime 会 404
+  // (线程号从不落盘,发过第一句话也是)→ 记进对账账本,按这个线程第一个回合建的那条内核记录补存(rename-reconcile.ts) ----
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const titleOverlay = useRef<Record<string, string>>({});
+  const setOverlay = useCallback((id: string, title: string | null): void => {
+    const next = { ...titleOverlay.current };
+    if (title === null) delete next[id]; else next[id] = title;
+    titleOverlay.current = next;
+  }, []);
+  const renameLedgerRef = useRef<RenameLedger | null>(null);
+  if (renameLedgerRef.current === null && bridge !== undefined) {
+    renameLedgerRef.current = createBridgeRenameLedger(bridge, (threadId) => setOverlay(threadId, null));
+  }
+  // applyEnvelope 是空依赖的稳定回调:语言包 / Toast / 打开会话经 ref 取最新值
+  const LRef = useRef(L);
+  LRef.current = L;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const openSessionRef = useRef<(id: string) => Promise<void>>(async () => undefined);
+
+  // ---- 等待占位(WFB1):状态机在 run-feedback.ts 的 reduceWait;这里只负责同一批事件里也能读到最新值 ----
+  /** 改等待状态:ref 与 state 同步更新(一批信封在重渲染之前连续处理,后一条要看到前一条改过的值)。 */
+  const commitWait = useCallback((next: WaitState | null): void => {
+    waitRef.current = next;
+    setWait(next);
+  }, []);
+  const cancelQueueFallback = useCallback((): void => {
+    if (queueFallback.current === null) return;
+    clearTimeout(queueFallback.current);
+    queueFallback.current = null;
+  }, []);
+  const armQueueFallback = useCallback((): void => {
+    cancelQueueFallback();
+    queueFallback.current = setTimeout(() => {
+      queueFallback.current = null;
+      if (waitRef.current?.queued !== true) return;
+      commitWait(null);
+      setQueuedId(null);
+    }, QUEUE_FALLBACK_MS);
+  }, [commitWait, cancelQueueFallback]);
+  /** 第一段内容到了(正文 / 思考 / 工具 / 审批 / 交付物):占位撤下。 */
+  const contentArrived = useCallback((): void => {
+    cancelQueueFallback();
+    commitWait(null);
+  }, [commitWait, cancelQueueFallback]);
+  /** 运行结束(完成 / 失败):占位撤下;排队中的任务还在等前一个运行让位,保持不动并设兜底。 */
+  const runEnded = useCallback((): void => {
+    const next = reduceWait(waitRef.current, { type: 'ended' });
+    commitWait(next);
+    if (next !== null) armQueueFallback();
+  }, [commitWait, armQueueFallback]);
+  /** 离开当前会话视图(切换 / 新建 / 删除):等待与排队标记不跟过去。 */
+  const leaveSession = useCallback((): void => {
+    cancelQueueFallback();
+    commitWait(null);
+    setQueuedId(null);
+  }, [commitWait, cancelQueueFallback]);
 
   const applyEnvelope = useCallback((env: EventEnvelope) => {
+    // 会话流只收当前会话的事件:别的会话(手机远程 / TUI / 网页版 / 本窗口里切走的会话)的
+    // 用户轮与工具卡不混进当前视图——那些会话的审批经 Toast「查看」跳转后才上屏
+    const inView = env.sessionId === activeRef.current;
     if (env.kind === 'run.started') {
       setRunStatus('running');
       setStreaming('');
@@ -218,46 +249,61 @@ export function App(): React.ReactElement {
       // 附件/图片任务的 task 是 runtime 组装版([images]/[referenced files]
       // 前缀+原文),故以"task 以本地发送的原文结尾"判定同一消息。
       const task = String((env.payload as { task?: string }).task ?? '');
-      setItems((prev) => {
-        const last = prev[prev.length - 1];
-        if (last !== undefined && last.kind === 'user' && task !== '' && sentRef.current !== '' && task.endsWith(sentRef.current)) {
-          return prev;
-        }
-        return [
-          ...prev,
-          { kind: 'user', id: env.eventId, text: task },
-        ];
-      });
+      renameLedgerRef.current?.runStarted(env.sessionId, task, env.occurredAt);
+      if (inView) {
+        cancelQueueFallback();
+        // 本窗口发的那条:排队中的转回等待并从这一刻计时,其余保持;不是本窗口发的(手机 / TUI / 网页版)同样给等待反馈
+        commitWait(reduceWait(waitRef.current, { type: 'started', task, now: Date.now() }));
+        if (isEchoOf(task, sentRef.current)) setQueuedId(null); // 排队的那条真正开始了
+        setItems((prev) => (findEcho(prev, task) === undefined ? [...prev, { kind: 'user', id: env.eventId, text: task }] : prev));
+      }
     } else if (env.kind === 'tool.started') {
       const p = env.payload as { name?: string; argsPreview?: string };
-      setItems((prev) => [...prev, { kind: 'tool', id: env.eventId, name: String(p.name ?? ''), argsPreview: String(p.argsPreview ?? '') }]);
+      if (inView) {
+        contentArrived();
+        setItems((prev) => appendItem(prev, { kind: 'tool', id: env.eventId, name: String(p.name ?? ''), argsPreview: String(p.argsPreview ?? ''), startedAt: env.occurredAt }, Date.now()));
+      }
     } else if (env.kind === 'tool.completed') {
       const p = env.payload as { name?: string; outputPreview?: string; isError?: boolean };
-      setItems((prev) => {
+      if (inView) setItems((prev) => {
         const next = [...prev];
         for (let i = next.length - 1; i >= 0; i--) {
           const it = next[i]!;
           if (it.kind === 'tool' && it.name === String(p.name ?? '') && it.outputPreview === undefined) {
-            next[i] = { ...it, outputPreview: String(p.outputPreview ?? ''), isError: p.isError === true };
+            next[i] = { ...it, outputPreview: String(p.outputPreview ?? ''), isError: p.isError === true, completedAt: env.occurredAt };
             break;
           }
         }
         return next;
       });
     } else if (env.kind === 'approval.required') {
-      setRunStatus('waiting_approval');
       const p = env.payload as { approvalId?: string; tool?: string; argsPreview?: string; risk?: string };
-      setItems((prev) => [...prev, {
+      const card: Item = {
         kind: 'approval', id: env.eventId,
         approvalId: String(p.approvalId ?? ''),
         tool: String(p.tool ?? ''),
         argsPreview: String(p.argsPreview ?? ''),
         risk: String(p.risk ?? ''),
-      }]);
+      };
+      const list = pendingApprovals.current.get(env.sessionId);
+      if (list === undefined) pendingApprovals.current.set(env.sessionId, [card]); else list.push(card);
+      if (env.sessionId === activeRef.current) {
+        setRunStatus('waiting_approval');
+        contentArrived();
+        setItems((prev) => appendItem(prev, card, Date.now()));
+      } else {
+        // 别的会话在等批准:不混进当前视图,Toast 带「查看」动作跳到那个会话(审批卡随会话加载补上)
+        const T = LRef.current.toast;
+        toastRef.current({
+          text: T.approval(card.tool), kind: 'warning',
+          action: { label: T.viewSession, onClick: () => { void openSessionRef.current(env.sessionId); } },
+        });
+      }
     } else if (env.kind === 'artifact.created') {
       const a = (env.payload as { artifact?: { relPath?: string; title?: string; kind?: string } }).artifact;
-      if (a !== undefined) {
-        setItems((prev) => [...prev, { kind: 'artifact', id: env.eventId, relPath: String(a.relPath ?? ''), title: String(a.title ?? a.relPath ?? '') }]);
+      if (a !== undefined && inView) {
+        contentArrived();
+        setItems((prev) => appendItem(prev, { kind: 'artifact', id: env.eventId, relPath: String(a.relPath ?? ''), title: String(a.title ?? a.relPath ?? '') }, Date.now()));
       }
     } else if (env.kind === 'run.completed') {
       setRunStatus('completed');
@@ -265,27 +311,35 @@ export function App(): React.ReactElement {
       const p = env.payload as { text?: string; turns?: number; toolUses?: number; usage?: { promptTokens?: number; completionTokens?: number } };
       const tokens = p.usage !== undefined ? (p.usage.promptTokens ?? 0) + (p.usage.completionTokens ?? 0) : null;
       // turnsum 存结构化值,渲染时按当前语言格式化(切语言即时生效)
-      setItems((prev) => [
-        ...prev,
-        { kind: 'assistant', id: env.eventId, text: String(p.text ?? '') },
-        { kind: 'turnsum', id: `${env.eventId}-sum`, turns: p.turns ?? 0, tools: p.toolUses ?? 0, tokens },
-      ]);
+      if (inView) {
+        runEnded();
+        const done: Item[] = [
+          { kind: 'assistant', id: env.eventId, text: String(p.text ?? '') },
+          { kind: 'turnsum', id: `${env.eventId}-sum`, turns: p.turns ?? 0, tools: p.toolUses ?? 0, tokens },
+        ];
+        setItems((prev) => [...appendItem(prev, done[0]!, Date.now()), done[1]!]);
+      }
+      pendingApprovals.current.delete(env.sessionId);
+      renameLedgerRef.current?.runEnded(env.sessionId, env.occurredAt);
     } else if (env.kind === 'run.failed') {
       setRunStatus('failed');
       setStreaming('');
       const p = (env.payload as { error?: { code?: string; message?: string } }).error;
-      // DoD:错误 UI 中 sessionId/runId 可追踪(恢复/导出不静默分叉)
-      setItems((prev) => [
-        ...prev,
-        {
-          kind: 'error', id: env.eventId,
-          code: String(p?.code ?? 'UNKNOWN'),
-          message: String(p?.message ?? ''),
-          sessionId: env.sessionId, runId: env.runId,
-        },
-      ]);
+      const code = String(p?.code ?? 'UNKNOWN');
+      const message = String(p?.message ?? '');
+      // 用户刚点过停止:内核怎么措辞不可知,以界面的动作为准 → 「已停止」
+      const stop = stopRequested.current;
+      const stopped = stop !== null && stop.sessionId === env.sessionId && Date.now() - stop.at <= STOP_GRACE_MS
+        && classifyFailure(message, code) !== 'stopped';
+      // DoD:错误 UI 中 sessionId/runId 可追踪(恢复/导出不静默分叉);同一运行里接连到来的失败由 appendFailure 合成一张卡
+      if (inView) {
+        runEnded();
+        setItems((prev) => appendFailure(prev, { id: env.eventId, sessionId: env.sessionId, runId: env.runId, failures: [{ code, message }], ...(stopped ? { stopped: true } : {}) }, Date.now()));
+      }
+      pendingApprovals.current.delete(env.sessionId);
+      renameLedgerRef.current?.runEnded(env.sessionId, env.occurredAt);
     }
-  }, []);
+  }, [commitWait, cancelQueueFallback, contentArrived, runEnded]);
 
   useEffect(() => {
     if (bridge === undefined) return;
@@ -300,6 +354,7 @@ export function App(): React.ReactElement {
     const offState = b.onHostState((s, info) => {
       setHostState(s);
       setHostInfo(info);
+      if (s !== 'ready') setModelKnown(false);
       // 每次就绪都重拉快照:mount 时拉的那份 hostVersion/hostPort 还是 null
       // (host 尚未起),不重拉就永远显示 "runtime ? · 127.0.0.1:?"。
       if (s === 'ready') {
@@ -310,27 +365,43 @@ export function App(): React.ReactElement {
     const offEvents = bridge.onEventBatches((batch) => {
       for (const env of batch) applyEnvelope(env);
     });
-    // 高频流块:当前会话的 text delta 拼接;line 帧进 Logs 面板
+    // 高频流块:当前会话的 text delta 拼接;line 帧进 Logs 面板;
+    // reasoning 增量(模型的思考)进独立的思考块,与正文分开存、分开渲染
     const offChunks = bridge.onStreamChunks((c) => {
-      if (c.kind === 'text' && c.sessionId === activeRef.current && c.chunk !== '') {
+      if (c.kind === 'approval') {
+        // 审批在别处(命令行 / 另一个窗口)被决定:只动同一个会话还在等的那张卡,别的会话的不动
+        const done = parseApprovalDone(c.chunk);
+        if (done === null) return;
+        const list = pendingApprovals.current.get(c.sessionId);
+        if (list !== undefined) pendingApprovals.current.set(c.sessionId, [...decideApprovalCard(list, done)]);
+        if (c.sessionId === activeRef.current) {
+          setItems((prev) => {
+            const next = decideApprovalCard(prev, done);
+            return next === prev ? prev : [...next];
+          });
+        }
+        return;
+      }
+      if (c.sessionId === activeRef.current && c.chunk !== '' && c.kind === 'text') {
         setStreaming((prev) => (prev + c.chunk).slice(-40_000));
+        contentArrived();
+        setItems((prev) => closeThinking(prev, Date.now())); // 正文开始:思考块到此结束
+      } else if (c.sessionId === activeRef.current && c.chunk !== '' && c.kind === 'reasoning') {
+        contentArrived();
+        setItems((prev) => appendThinking(prev, c.chunk, Date.now()));
       } else if (c.kind === 'line' && c.chunk !== '') {
         setLogs((prev) => [...prev.slice(-199), { sessionId: c.sessionId, text: c.chunk }]);
       }
     });
     return () => { offState(); offEvents(); offChunks(); };
-  }, [applyEnvelope]);
+  }, [applyEnvelope, contentArrived]);
 
-  // 应用内更新(任务 13-C):后台静默下载 → 非模态横幅"重启更新";失败可重试;
+  // 应用内更新(任务 13-C):后台静默下载 → 工具栏更新胶囊"重启更新";失败可重试;
   // 不出现"打开下载页"类入口(主路径永远是应用内一键安装)。
   useEffect(() => {
     if (bridge === undefined) return;
     return bridge.onUpdateState((st) => setUpdate(st));
   }, []);
-
-  useEffect(() => {
-    streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight });
-  }, [items, streaming]);
 
   // v5.1 首启:未完成过向导且未被测试环境抑制 → 自动全屏弹出(一次)
   useEffect(() => {
@@ -340,11 +411,14 @@ export function App(): React.ReactElement {
     });
   }, []);
 
-  const refreshSessions = useCallback(async (cur: string | null = null) => {
+  const refreshSessions = useCallback(async (cur: string | null = null): Promise<void> => {
     if (bridge === undefined) return;
     const r = await bridge.sessions();
     if ('sessions' in r && Array.isArray(r.sessions)) {
-      const mapped = r.sessions.map((s) => ({ id: s.id, title: s.title, task: s.task, outcome: s.outcome, turns: s.turns, toolUses: s.toolUses, updatedAt: s.updatedAt, cwd: s.cwd }));
+      // 待补存的改名在这里对账:对上了内核记录的那一行先按待补存的名字显示
+      const pendingTitles = renameLedgerRef.current?.titlesFor(r.sessions) ?? new Map<string, string>();
+      const overlay = titleOverlay.current;
+      const mapped: SessionRow[] = r.sessions.map((s) => ({ id: s.id, title: listedTitle(s, pendingTitles, overlay), task: s.task, outcome: s.outcome, turns: s.turns, toolUses: s.toolUses, updatedAt: s.updatedAt, cwd: s.cwd }));
       setSessions((prev) => (cur === null ? mapped : [...prev, ...mapped.filter((m) => !prev.some((p) => p.id === m.id))]));
       setCursor('nextCursor' in r && typeof r.nextCursor === 'string' ? r.nextCursor : null);
     }
@@ -364,21 +438,14 @@ export function App(): React.ReactElement {
   }, [draft, activeSession, L]);
 
   /** 会话导出(runtime 同源 builder;文件写入只在 main 的保存对话框后)。 */
-  const exportSession = useCallback(async (id: string) => {
+  const exportSession = useCallback(async (id: string): Promise<void> => {
     if (bridge === undefined) return;
     const r = await bridge.exportSession(id, L.exportDialog.title);
-    if ('ok' in r && r.ok === true && r.path !== undefined) {
-      setExportHint(L.sidebar.exported(r.path));
-      setTimeout(() => setExportHint(''), 4_000);
-    } else if ('canceled' in r && r.canceled === true) {
-      /* 用户取消 */
-    } else if ('error' in r) {
-      setExportHint(L.sidebar.exportFailed(r.error));
-      setTimeout(() => setExportHint(''), 4_000);
-    }
-  }, [L]);
+    if ('ok' in r && r.ok === true && r.path !== undefined) toast({ text: L.sidebar.exported(r.path), kind: 'success' });
+    else if ('canceled' in r && r.canceled === true) { /* 用户取消 */ }
+    else if ('error' in r) toast({ text: L.sidebar.exportFailed(r.error), kind: 'error' });
+  }, [L, toast]);
 
-  const [exportHint, setExportHint] = useState('');
   // runtime 连接(fake 时引导/徽章;真实入口信息)
   const [runtimeDismissed, setRuntimeDismissed] = useState(false);
   const [runtimeBusy, setRuntimeBusy] = useState(false);
@@ -427,8 +494,11 @@ export function App(): React.ReactElement {
   const refreshProviders = useCallback(async () => {
     if (bridge === undefined) return;
     const r = await bridge.providers();
-    if ('providersDetail' in r && Array.isArray(r.providersDetail)) setProviders(r.providersDetail);
-    if ('model' in r && typeof r.model === 'string') setCurrentModel(r.model);
+    if ('providersDetail' in r && Array.isArray(r.providersDetail)) {
+      setProviders(r.providersDetail);
+      setCurrentModel(typeof r.model === 'string' ? r.model : '');
+      setModelKnown(true);
+    }
     if ('chatProvider' in r && typeof r.chatProvider === 'string') setChatProvider(r.chatProvider);
     if ('busySessions' in r && Array.isArray(r.busySessions)) setBusySessions(new Set(r.busySessions));
   }, []);
@@ -436,44 +506,74 @@ export function App(): React.ReactElement {
   /** 模型切换(runtime POST /api/model:切 chat 路由,config 即时生效)。 */
   const switchModel = useCallback(async (name: string): Promise<void> => {
     if (bridge === undefined) return;
-    setModelMenuOpen(false);
     const r = await bridge.modelSet(name);
     if ('ok' in r && r.ok === true) {
       void refreshProviders();
+      toast({ text: L.topbar.modelSwitched(r.model ?? name), kind: 'success', durationMs: 2_500 });
     } else if ('error' in r) {
-      setExportHint(L.topbar.modelSwitchFailed(r.error));
-      setTimeout(() => setExportHint(''), 4_000);
+      toast({ text: L.topbar.modelSwitchFailed(r.error), kind: 'error' });
     }
-  }, [refreshProviders, L]);
+  }, [refreshProviders, L, toast]);
 
+  /** 设置 › 模型服务 › 保存 Provider:此前没有可用模型时顺手选用它,已有的选择不动。 */
   const saveProvider = useCallback(async () => {
     if (bridge === undefined) return;
-    const { name, baseUrl, model, apiKey } = providerForm;
-    if (name === '' || baseUrl === '' || model === '') {
+    const input = providerInputOf(providerSetup);
+    if (input === null) {
       setProviderHint(L.settings.required);
       return;
     }
-    const r = await bridge.providerSave(apiKey === '' ? { name, baseUrl, model } : { name, baseUrl, model, apiKey });
-    if ('ok' in r && r.ok === true) {
-      setProviderHint(L.settings.saved(name));
-      setProviderForm({ name: '', baseUrl: '', model: '', apiKey: '' });
-      void refreshProviders();
-    } else {
-      setProviderHint(L.settings.saveFailed('error' in r ? r.error : 'unknown'));
+    const { name, baseUrl, model, apiKey } = input;
+    const r = await saveProviderThenSelect(bridge, apiKey === '' ? { name, baseUrl, model } : { name, baseUrl, model, apiKey });
+    if (!r.ok) {
+      setProviderHint(L.settings.saveFailed(r.error));
+      return;
     }
-  }, [providerForm, refreshProviders, L]);
+    setProviderHint(providerSavedHint(L.settings, r));
+    // 表单清空(密钥不留在内存里的表单上)、设置页收回成「添加模型服务」按钮
+    dispatchProviderSetup({ type: 'reset' });
+    setProviderAdding(false);
+    void refreshProviders();
+  }, [providerSetup, refreshProviders, L]);
 
   /** 会话归档/删除(runtime:archive/trash,可恢复)。 */
-  const sessionOp = useCallback(async (id: string, op: 'archive' | 'delete') => {
+  const sessionOp = useCallback(async (id: string, op: SessionOp): Promise<void> => {
     if (bridge === undefined) return;
     const r = await bridge.sessionOp(id, op);
     if ('ok' in r && r.ok === true) {
       setSessions((prev) => prev.filter((s) => s.id !== id));
-      if (activeSession === id) { setActiveSession(''); setItems([]); }
-      setExportHint(op === 'archive' ? L.sidebar.archived(id) : L.sidebar.deleted(id));
-      setTimeout(() => setExportHint(''), 4_000);
+      if (activeSession === id) { setActiveSession(''); setItems([]); leaveSession(); }
+      toast({ text: op === 'archive' ? L.sidebar.archived(id) : L.sidebar.deleted(id), kind: 'success' });
+    } else if ('error' in r) {
+      toast({ text: r.error, kind: 'error' });
     }
-  }, [activeSession, L]);
+  }, [activeSession, L, toast, leaveSession]);
+
+  const commitRename = useCallback(async (id: string, raw: string): Promise<void> => {
+    setRenamingId(null);
+    const title = raw.trim().slice(0, 120);
+    const cur = sessions.find((s) => s.id === id);
+    if (bridge === undefined || cur === undefined || title === '' || title === cur.title) return;
+    // 先上屏(optimistic),runtime 拒绝时回滚
+    setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, title } : s)));
+    setOverlay(id, title);
+    const r = await bridge.sessionRename(id, title);
+    const ok = 'ok' in r && r.ok === true;
+    const notFound = !ok && 'code' in r && r.code === 'NOT_FOUND';
+    if (notFound) renameLedgerRef.current?.put(id, title, cur.cwd);
+    else if (ok) { renameLedgerRef.current?.delete(id); setOverlay(id, null); }
+    else {
+      renameLedgerRef.current?.delete(id);
+      setOverlay(id, null);
+      setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, title: cur.title } : s)));
+    }
+    const saved = ok || notFound;
+    toast({
+      text: saved ? L.sidebar.renamed(title) : L.sidebar.renameFailed('error' in r ? r.error : ''),
+      kind: saved ? 'success' : 'error',
+      durationMs: 2_500,
+    });
+  }, [sessions, L, setOverlay, toast]);
 
   /** 工作区(03 §六:runtime 单选 cwd;Files 面板顶部选择器)。 */
   const refreshWorkspaces = useCallback(async () => {
@@ -500,17 +600,17 @@ export function App(): React.ReactElement {
       setWsAddPath('');
       void refreshWorkspaces();
     } else if ('error' in r) {
-      setExportHint(L.dock.addWsFailed(r.error));
-      setTimeout(() => setExportHint(''), 4_000);
+      toast({ text: L.dock.addWsFailed(r.error), kind: 'error' });
     }
-  }, [wsAddPath, refreshWorkspaces, L]);
+  }, [wsAddPath, refreshWorkspaces, L, toast]);
 
-  /** 历史会话:加载 runtime 的 transcript 预览(最后 80 条)。 */
-  const openSession = useCallback(async (id: string) => {
+  /** 历史会话:加载 runtime 的 transcript 预览(最后 80 条)+ 该会话尚未处理的审批卡。 */
+  const openSession = useCallback(async (id: string): Promise<void> => {
     setActiveSession(id);
     setItems([]);
     setStreaming('');
     setRunStatus(null);
+    leaveSession(); // 上一个会话的等待占位 / 排队标记不带过来
     setDrawerOpen(false); // 窄窗抽屉模式下选完会话即收起,把工作区让出来
     // 打开时自动展开其所属工作区组(收起状态里删掉该 cwd)
     const cwd = sessions.find((s) => s.id === id)?.cwd ?? '';
@@ -525,31 +625,33 @@ export function App(): React.ReactElement {
     }
     if (bridge === undefined) return;
     const r = await bridge.sessionPreview(id);
+    const loaded: Item[] = [];
     if ('messages' in r && Array.isArray(r.messages)) {
-      const loaded: Item[] = [];
       for (const m of r.messages) {
         if (m.role === 'user') loaded.push({ kind: 'user', id: `h-u-${loaded.length}`, text: m.text });
         else if (m.role === 'assistant') loaded.push({ kind: 'assistant', id: `h-a-${loaded.length}`, text: m.text });
       }
-      setItems(loaded.slice(-40));
     }
-  }, [sessions]);
+    setItems([...loaded.slice(-40), ...(pendingApprovals.current.get(id) ?? [])]);
+  }, [sessions, leaveSession]);
+  openSessionRef.current = openSession;
 
-  const newSession = useCallback(() => {
+  const newSession = useCallback((): void => {
     const id = `web-${Date.now().toString(36)}`;
-    setSessions((prev) => [{ id, title: L.sidebar.newSessionTitle, task: '', outcome: '', turns: 0, toolUses: 0, updatedAt: new Date().toISOString(), cwd: workspaces?.items.find((w) => w.id === workspaces.current)?.path ?? '' }, ...prev]);
+    const ws = workspaces;
+    const cwd = ws !== null ? (ws.items.find((w) => w.id === ws.current)?.path ?? '') : '';
+    setSessions((prev) => [{ id, title: L.sidebar.newSessionTitle, task: '', outcome: '', turns: 0, toolUses: 0, updatedAt: new Date().toISOString(), cwd }, ...prev]);
     setActiveSession(id);
     setItems([]);
     setStreaming('');
     setRunStatus(null);
+    leaveSession();
     setDrawerOpen(false); // 窄窗抽屉模式下新建即收起
-  }, [L, workspaces]);
+  }, [L, workspaces, leaveSession]);
 
   /* ---- 工作区管理(2026-10-11 对标 DSH:左栏工作区栏 + 新建会话选工作区) ----
      hmharness 语义:工作区是 runtime 级单选 cwd(/api/workspaces/use),
      切换影响后续任务;任务运行中切换会被 runtime 409 拒绝,UI 如实转达。 */
-  const [wsMenuOpen, setWsMenuOpen] = useState(false);
-
   const switchWorkspace = useCallback(async (id: string): Promise<boolean> => {
     if (bridge === undefined) return false;
     const r = await bridge.workspaceUse(id);
@@ -558,17 +660,15 @@ export function App(): React.ReactElement {
       setFsData(null); // Files 面板跟随新工作区根
       return true;
     }
-    if ('error' in r) {
-      setExportHint(L.sidebar.wsAddFailed(r.error));
-      setTimeout(() => setExportHint(''), 4_000);
-    }
+    if ('error' in r) toast({ text: L.sidebar.wsAddFailed(r.error), kind: 'error' });
     return false;
-  }, [refreshWorkspaces, L]);
+  }, [refreshWorkspaces, L, toast]);
 
   /** 在指定工作区新建会话(先切换 runtime cwd 再建)。 */
   const newSessionIn = useCallback(async (wsId: string): Promise<void> => {
-    setWsMenuOpen(false);
-    if (wsId !== workspaces?.current) await switchWorkspace(wsId);
+    setWsMenuState(null);
+    const cur = workspaces?.current;
+    if (wsId !== cur) await switchWorkspace(wsId);
     newSession();
   }, [workspaces, switchWorkspace, newSession]);
 
@@ -588,59 +688,151 @@ export function App(): React.ReactElement {
         if (hit !== undefined) await switchWorkspace(hit.id);
       }
     } else if ('error' in r) {
-      setExportHint(L.sidebar.wsAddFailed(r.error));
-      setTimeout(() => setExportHint(''), 4_000);
+      toast({ text: L.sidebar.wsAddFailed(r.error), kind: 'error' });
     }
-  }, [L, switchWorkspace]);
+  }, [L, switchWorkspace, toast]);
 
-  // 应用菜单动作(标题栏主菜单/托盘 → 主题/面板;文件→新建)
+  /** 工作区菜单(单一实例):选择工作区 = 在该工作区新建会话;末项 = 添加工作区。 */
+  const wsMenu = useMemo<WsMenuApi>(() => ({
+    where: wsMenuState?.where ?? null,
+    anchor: wsMenuState?.anchor ?? null,
+    keyboard: wsMenuState?.keyboard ?? false,
+    open: (where, el, keyboard) => { if (el !== null) setWsMenuState({ where, anchor: boxOf(el.getBoundingClientRect()), keyboard }); },
+    close: () => setWsMenuState(null),
+  }), [wsMenuState]);
+  const wsEntries = useMemo<MenuEntry[]>(() => [
+    { kind: 'label', label: L.sidebar.pickWsFirst },
+    ...(workspaces?.items ?? []).map((w) => mi({
+      label: w.name,
+      icon: w.id === workspaces?.current ? 'folder-open' : 'folder',
+      checked: w.id === workspaces?.current,
+      meta: w.path,
+      onSelect: () => { void newSessionIn(w.id); },
+    })),
+    sep(),
+    mi({ label: L.sidebar.wsAdd, icon: 'plus', onSelect: () => { wsMenu.close(); void addWorkspaceBrowse(); } }),
+  ], [workspaces, L, newSessionIn, addWorkspaceBrowse, wsMenu]);
+
+  // ---- 设置 / 快捷键 / 命令面板:三者互斥(同批打开时后者替换前者) ----
+  const openSettings = useCallback((tab: SettingsTab = 'general'): void => {
+    setCmdOpen(false);
+    setShortcutsOpen(false);
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
+  const openShortcuts = useCallback((): void => {
+    setCmdOpen(false);
+    setSettingsOpen(false);
+    setShortcutsOpen(true);
+  }, []);
+  const openCmdk = useCallback((): void => {
+    setSettingsOpen(false);
+    setShortcutsOpen(false);
+    setCmdOpen(true);
+  }, []);
+
+  /** 保存的运行时入口失效、主进程已自动改道:同一条改道记录只提示一次。
+   *  停留 8s(比默认长:启动时用户未必正看着窗口);漏看了仍能在设置「内核」里看到。 */
+  const fallbackNotified = useRef('');
+  useEffect(() => {
+    const fb = state?.runtimeFallback;
+    if (fb == null) return;
+    const key = `${fb.stale}\n${fb.entry}\n${fb.kind}`;
+    if (fallbackNotified.current === key) return;
+    fallbackNotified.current = key;
+    toast({
+      text: runtimeFallbackToast(L, fb),
+      kind: 'warning',
+      durationMs: 8_000,
+      action: { label: L.runtimeFallback.settingsAction, onClick: () => openSettings('kernel') },
+    });
+  }, [state, L, toast, openSettings]);
+
+  /** 「关于」里的检查更新 / ⋯ 菜单「检查更新…」:结果以 Toast 反馈(发现新版本即后台下载)。 */
+  const checkUpdate = useCallback(async (): Promise<void> => {
+    if (bridge === undefined || checkingUpdate) return;
+    setCheckingUpdate(true);
+    const r = await bridge.checkUpdate();
+    setCheckingUpdate(false);
+    // UpdateStateDto 自己也有 error 字段:失败形态靠 code 区分
+    if ('code' in r) { toast({ text: L.settings.checkFailed(r.error), kind: 'error' }); return; }
+    if (r.downloaded) { toast({ text: L.update.ready(r.latest ?? '?'), kind: 'success' }); return; }
+    if (r.error !== '') { toast({ text: L.settings.checkFailed(r.error), kind: 'error' }); return; }
+    toast({ text: r.latest !== null ? L.update.downloading(r.latest) : L.settings.upToDate(r.currentVersion), kind: 'info' });
+  }, [checkingUpdate, L, toast]);
+
+  // 菜单动作(Alt 呼出的原生应用菜单 / 托盘 → 主题/面板/语言;文件→新建)
   useEffect(() => {
     if (bridge === undefined) return;
     const off = bridge.onMenuAction((action) => {
       if (action === 'new-session') newSession();
-      else if (action === 'shortcuts') setShortcutsOpen(true);
-      else if (action === 'open-settings') setSettingsOpen(true);
-      else if (action === 'open-remote') setDockTab('remote');
+      else if (action === 'shortcuts') openShortcuts();
+      else if (action === 'open-settings') openSettings();
+      else if (action === 'open-remote') { setDockOpen(true); setDockTab('remote'); }
       else if (action === 'theme-dark') setTheme('dark');
       else if (action === 'theme-light') setTheme('light');
+      else if (action === 'locale-zh') setLocale('zh');
+      else if (action === 'locale-en') setLocale('en');
       else if (action === 'toggle-locale') setLocale(locale === 'zh' ? 'en' : 'zh');
-      else if (action === 'toggle-sidebar') {
-        // 窄窗=开合抽屉;宽窗=原收展语义(本地偏好)
-        if (narrow) setDrawerOpen((v) => !v);
-        else setSidebarCollapsed((v) => {
-          try { window.localStorage.setItem('hmh.sidebarCollapsed', v ? '0' : '1'); } catch { /* 私有模式 */ }
-          return !v;
-        });
-      }
+      else if (action === 'toggle-sidebar') toggleSidebar();
     });
     return off;
-  }, [locale, newSession, setTheme, setLocale, narrow]);
+  }, [locale, newSession, openShortcuts, openSettings, setTheme, setLocale, toggleSidebar]);
 
-  // Ctrl+K 命令面板 / Ctrl+N 新会话(03 §六;键盘优先)
+  // Esc 层级(蓝本 §8):window 捕获阶段唯一的 Esc 处理器——关掉最后打开的一层并截停事件;
+  // 没有任何浮层时才落到下面冒泡阶段的兜底(清空搜索框)。
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      if (closeTopLayer()) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, []);
+  // 窄窗抽屉与 @ 附件选择器也是 Esc 层级里的一层
+  useEscapeLayer(narrow && drawerOpen, () => setDrawerOpen(false));
+  const closeAtt = useCallback((): void => { setAttOpen(false); setAttResults([]); }, []);
+  useEscapeLayer(attOpen, closeAtt);
+
+  // 全局快捷键(蓝本 §8):Ctrl+K 命令面板 / Ctrl+N 新会话 / Ctrl+, 设置 / Ctrl+/ 快捷键帮助 /
+  // Ctrl+B 侧栏 / Ctrl+Alt+I 检查器 / Ctrl+F 聚焦会话搜索;向导或窗内面板打开时不抢这些键
+  const modal = settingsOpen || cmdOpen || shortcutsOpen || wizardOpen;
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (e.key === 'Escape') {
+        // 走到这里的 Esc 没有关掉任何浮层:焦点在搜索框内 → 清空(已是空的 → 失焦)
+        const field = searchRef.current;
+        if (field === null || document.activeElement !== field) return;
         e.preventDefault();
-        setCmdOpen((v) => !v);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+        if (field.value !== '') setSearch(''); else field.blur();
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (e.altKey) {
+        if (k === 'i' && !e.shiftKey) { e.preventDefault(); if (!modal) { closeAllLayers(); setDockOpen((v) => !v); } }
+        return;
+      }
+      if (e.shiftKey) {
+        if (k === 'p') { e.preventDefault(); if (!modal) openSettings(); }
+        return;
+      }
+      if (k === 'k') { e.preventDefault(); if (cmdOpen) setCmdOpen(false); else openCmdk(); }
+      else if (k === ',') { e.preventDefault(); if (settingsOpen) setSettingsOpen(false); else openSettings(); }
+      else if (k === '/') { e.preventDefault(); if (shortcutsOpen) setShortcutsOpen(false); else openShortcuts(); }
+      else if (k === 'n') { e.preventDefault(); if (!modal) { closeAllLayers(); newSession(); } }
+      else if (k === 'b') { e.preventDefault(); if (!modal) { closeAllLayers(); if (narrow) setDrawerOpen(!sidebarVisible); else toggleSidebar(); } }
+      else if (k === 'f') {
         e.preventDefault();
-        newSession();
-      } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        setSettingsOpen(true);
-      } else if (e.ctrlKey && e.key === '/') {
-        e.preventDefault();
-        setShortcutsOpen((v) => !v);
-      } else if (e.key === 'Escape') {
-        setCmdOpen(false);
-        setSettingsOpen(false);
-        setShortcutsOpen(false);
-        setDrawerOpen(false); // 窄窗抽屉可 Esc 关闭
+        if (modal) return;
+        closeAllLayers();
+        if (!sidebarVisible && narrow) setDrawerOpen(true); else if (!sidebarVisible) toggleSidebar();
+        window.setTimeout(() => { searchRef.current?.focus(); searchRef.current?.select(); }, 0);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [newSession]);
+  }, [modal, cmdOpen, settingsOpen, shortcutsOpen, narrow, sidebarVisible, toggleSidebar, newSession, openSettings, openShortcuts, openCmdk]);
 
   /** @ 附件搜索(runtime 授权路径来源)。 */
   const searchFiles = useCallback(async (q: string) => {
@@ -687,8 +879,8 @@ export function App(): React.ReactElement {
       });
     }
     const noPath = files.filter((f) => (f as File & { path?: string }).path === undefined);
-    if (noPath.length > 0) void addImageFiles(noPath).then((err) => { if (err !== '') setExportHint(err); });
-  }, [addImageFiles]);
+    if (noPath.length > 0) void addImageFiles(noPath).then((err) => { if (err !== '') toast({ text: err, kind: 'error' }); });
+  }, [addImageFiles, toast]);
 
   /** 📎 上传本地文件(原生多选对话框;runtime 要求路径在工作区内)。 */
   const uploadFiles = useCallback(async (): Promise<void> => {
@@ -705,6 +897,22 @@ export function App(): React.ReactElement {
     }
   }, [L]);
 
+  /** 「+」→ 选择文件夹:系统目录选择器 → 注册为工作区(不切换当前工作区)。 */
+  const pickFolderAsWorkspace = useCallback(async (): Promise<void> => {
+    if (bridge === undefined) return;
+    const r = await bridge.pickDirectory(L.dirDialog.title);
+    if (!('ok' in r) || r.ok !== true || r.path === undefined) return;
+    const path = r.path;
+    const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+    const a = await bridge.workspaceAdd(name, path);
+    if ('ok' in a && a.ok === true) {
+      void refreshWorkspaces();
+      toast({ text: L.composer.folderAdded(name), kind: 'success' });
+    } else if ('error' in a) {
+      toast({ text: L.sidebar.wsAddFailed(a.error), kind: 'error' });
+    }
+  }, [L, toast, refreshWorkspaces]);
+
   const togglePin = useCallback((id: string): void => {
     setPinned((prev) => {
       const next = new Set(prev);
@@ -714,8 +922,12 @@ export function App(): React.ReactElement {
     });
   }, []);
 
+  /** 当前没有可用的对话模型:发送被拦住(不发请求、不进运行态、草稿保留),输入框下方提示去配置。 */
+  const noModel = needsModelSetup({ known: modelKnown, model: currentModel });
+
   const send = useCallback(async () => {
     if (bridge === undefined || draft.trim() === '' || activeSession === '') return;
+    if (noModel) return;
     const text = draft;
     const atts = attachments.map((a) => a.path);
     const imgs = images;
@@ -724,27 +936,45 @@ export function App(): React.ReactElement {
     setImages([]);
     setRunStatus('running');
     sentRef.current = text; // 去重键:run.started 回流时识别同一条消息
+    // 发送后立刻进入等待:助手占位 + 状态文字,直到第一段内容到来
+    const uid = `local-${Date.now()}`;
+    cancelQueueFallback();
+    commitWait(reduceWait(null, { type: 'sent', text, now: Date.now() }));
+    setQueuedId(null);
     const imgNames = imgs.map((im) => `@${im.name}`).join(' ');
-    setItems((prev) => [...prev, { kind: 'user', id: `local-${Date.now()}`, text: `${imgNames !== '' ? `${imgNames}\n` : ''}${attachments.length > 0 ? `${attachments.map((a) => `@${a.rel}`).join(' ')}\n` : ''}${text}` }]);
+    setItems((prev) => [...prev, { kind: 'user', id: uid, sent: text, text: `${imgNames !== '' ? `${imgNames}\n` : ''}${attachments.length > 0 ? `${attachments.map((a) => `@${a.rel}`).join(' ')}\n` : ''}${text}` }]);
     const r = await bridge.sendTask(text, activeSession, 'ask', atts, imgs);
     if ('ok' in r && r.ok !== true) {
-      setItems((prev) => [...prev, { kind: 'error', id: `send-${Date.now()}`, code: 'code' in r ? String(r.code) : 'SEND_FAILED', message: L.errors.sendFailed, sessionId: activeSession, runId: L.errors.noRun }]);
+      const reason = 'code' in r && r.code !== 'SEND_FAILED' ? ` [${String(r.code)}]` : '';
+      commitWait(null);
+      setItems((prev) => appendFailure(prev, { id: `send-${Date.now()}`, sessionId: activeSession, runId: L.errors.noRun, failures: [{ code: 'SEND_FAILED', message: `${L.errors.sendFailed}${reason}` }] }, Date.now()));
       setRunStatus(null);
+    } else if (isQueuedReply(r)) {
+      // 会话还在运行:内核把这条任务排了队,轮到它开始(run.started)之前显示「排队中」
+      commitWait(reduceWait(waitRef.current, { type: 'queued' }));
+      setQueuedId(uid);
     }
-  }, [draft, activeSession, attachments, images, L]);
+  }, [draft, activeSession, attachments, images, L, noModel, cancelQueueFallback, commitWait]);
 
   const approve = useCallback(async (granted: boolean) => {
     if (bridge === undefined || activeSession === '') return;
     setApprovalBusy(true);
+    pendingApprovals.current.delete(activeSession);
     await bridge.approve(granted, activeSession);
     setTimeout(() => setApprovalBusy(false), 400);
   }, [activeSession]);
 
   const interrupt = useCallback(async () => {
     if (bridge === undefined || activeSession === '') return;
+    stopRequested.current = { sessionId: activeSession, at: Date.now() };
+    // 用户点了停止:等待占位与排队标记立刻撤下,正在进行的思考块到此结束
+    cancelQueueFallback();
+    commitWait(null);
+    setQueuedId(null);
+    setItems((prev) => closeThinking(prev, Date.now()));
     await bridge.interrupt(activeSession);
     setRunStatus(null);
-  }, [activeSession]);
+  }, [activeSession, cancelQueueFallback, commitWait]);
 
   /* ---- M4:Files 面板 ---- */
   const loadFs = useCallback(async (path: string) => {
@@ -768,7 +998,7 @@ export function App(): React.ReactElement {
   }, [L]);
 
   // 手机远程控制(7788 web 守护;用户显式启动)
-  const [remoteWeb, setRemoteWeb] = useState<{ up: boolean; version: string; lanIp: string; port: number; available: boolean; autostart: boolean } | null>(null);
+  const [remoteWeb, setRemoteWeb] = useState<RemoteWebDto | null>(null);
   const [remoteBusy, setRemoteBusy] = useState(false);
   const refreshRemoteWeb = useCallback(async () => {
     if (bridge === undefined) return;
@@ -780,9 +1010,9 @@ export function App(): React.ReactElement {
     setRemoteBusy(true);
     const r = await bridge.remoteWebStart();
     if ('ok' in r && r.ok === true) { void refreshRemoteWeb(); }
-    else if ('error' in r) { setExportHint(r.error); setTimeout(() => setExportHint(''), 5_000); }
+    else if ('error' in r) toast({ text: r.error, kind: 'error' });
     setRemoteBusy(false);
-  }, [refreshRemoteWeb]);
+  }, [refreshRemoteWeb, toast]);
   const stopRemoteWeb = useCallback(async () => {
     if (bridge === undefined) return;
     setRemoteBusy(true);
@@ -794,10 +1024,10 @@ export function App(): React.ReactElement {
     if (bridge === undefined) return;
     setRemoteBusy(true);
     const r = await bridge.remoteWebAutostart(enabled);
-    if ('error' in r) { setExportHint(r.error); setTimeout(() => setExportHint(''), 5_000); }
+    if ('error' in r) toast({ text: r.error, kind: 'error' });
     void refreshRemoteWeb();
     setRemoteBusy(false);
-  }, [refreshRemoteWeb]);
+  }, [refreshRemoteWeb, toast]);
 
   /* ---- M5:Evidence 面板 ---- */
   const loadCog = useCallback(async () => {
@@ -822,19 +1052,22 @@ export function App(): React.ReactElement {
   }, [dockTab, hostState, fsData, cog, workspaces, loadFs, loadCog, loadDiff, refreshWorkspaces, refreshRemoteWeb]);
 
   useEffect(() => {
-    if (hostState === 'ready') void refreshProviders(); // 顶栏模型 + 首跑引导数据
-  }, [hostState, refreshProviders]);
+    if (hostState === 'ready') void refreshProviders(); // 模型弹出按钮 + 首跑引导数据
+    // 工作区列表:工具栏标题(无会话时 = 工作区名)、侧栏工作区行与分组排序都依赖它,就绪即拉
+    if (hostState === 'ready') void refreshWorkspaces();
+  }, [hostState, refreshProviders, refreshWorkspaces]);
 
-  const runCommand = useCallback((cmd: string): void => {
-    setCmdOpen(false);
-    if (cmd === 'new-session') newSession();
-    else if (cmd === 'stop') void interrupt();
-    else if (cmd.startsWith('tab:')) setDockTab(cmd.slice(4) as DockTab);
-    else if (cmd === 'dock') setDockOpen((v) => !v);
-  }, [newSession, interrupt]);
+  const commands = useMemo<Command[]>(() => [
+    { id: 'new-session', group: 'session', label: L.cmdk.newSession, icon: 'new-session', shortcut: 'Ctrl+N', run: newSession },
+    { id: 'stop', group: 'session', label: L.cmdk.stopTask, icon: 'stop', run: () => { void interrupt(); } },
+    { id: 'toggle-sidebar', group: 'view', label: L.cmdk.toggleSidebar, icon: 'sidebar', shortcut: 'Ctrl+B', run: toggleSidebar },
+    { id: 'toggle-inspector', group: 'view', label: L.cmdk.toggleInspector, icon: 'inspector', shortcut: 'Ctrl+Alt+I', run: () => setDockOpen((v) => !v) },
+    { id: 'open-settings', group: 'view', label: L.cmdk.openSettings, icon: 'settings', shortcut: 'Ctrl+,', run: () => openSettings() },
+    { id: 'open-shortcuts', group: 'view', label: L.cmdk.openShortcuts, icon: 'keyboard', shortcut: 'Ctrl+/', run: openShortcuts },
+    ...DOCK_TABS.map((t): Command => ({ id: `tab:${t.value}`, group: 'inspector', label: L.cmdk.ctx(L.dock[t.label]), icon: t.icon, run: () => { setDockOpen(true); setDockTab(t.value); } })),
+  ], [L, newSession, interrupt, toggleSidebar, openSettings, openShortcuts]);
 
   const busy = runStatus === 'running' || runStatus === 'waiting_approval' || runStatus === 'planning' || runStatus === 'verifying';
-  const num = (v: unknown): string => (typeof v === 'number' && Number.isFinite(v) ? String(v) : L.dock.noData);
 
   /** 会话按工作区分组(2026-10-11:组头可展开/收起)。当前工作区组置顶,
    *  其余按组内最新活动排序;组内收藏优先;支持文本搜索与状态过滤。 */
@@ -867,7 +1100,7 @@ export function App(): React.ReactElement {
     });
     return list;
   }, [sessions, search, statusFilter, busySessions, pinned, workspaces, L]);
-  const statusLabel = (s: string): string => {
+  const statusLabel = useCallback((s: string): string => {
     switch (s) {
       case 'planning': return L.status.planning;
       case 'running': return L.status.running;
@@ -884,7 +1117,7 @@ export function App(): React.ReactElement {
       case 'restarting': return L.status.restarting;
       default: return s;
     }
-  };
+  }, [L]);
 
   const hostBadge = useMemo(() => {
     const connected = hostState === 'ready';
@@ -892,751 +1125,255 @@ export function App(): React.ReactElement {
     return {
       label,
       connected,
-      detail: connected ? L.topbar.runtimeDetail(state?.hostVersion ?? '?', state?.hostPort ?? '?') : hostInfo.lastError ?? '',
+      detail: connected ? L.topbar.runtimeDetail(state?.hostVersion ?? '?', state?.hostPort ?? '?') : (hostInfo.lastError ?? ''),
     };
-  }, [state, hostState, hostInfo, L]);
+  }, [state, hostState, hostInfo, L, statusLabel]);
+
+  /** 工具栏标题 = 当前会话标题(无会话时 = 当前工作区名);不以应用名作标题([HIG]Toolbars)。 */
+  const currentWs = workspaces?.items.find((w) => w.id === workspaces.current);
+  const activeRow = sessions.find((s) => s.id === activeSession);
+  const toolbarTitle = activeRow !== undefined
+    ? (activeRow.title !== '' ? activeRow.title : activeRow.task.slice(0, 40) || activeRow.id)
+    : (currentWs?.name ?? (workspaces === null ? L.dock.loading : L.toolbar.noWorkspace));
+  const titleDetail = [toolbarTitle, activeRow?.cwd].filter(Boolean).join(' · ');
+  const runLabel = runStatus === null ? null : statusLabel(runStatus);
+  const startRename = useCallback((id: string): void => {
+    if (!sidebarVisible) { if (narrow) setDrawerOpen(true); else setSidebarCollapsed(false); }
+    setRenamingId(id);
+  }, [sidebarVisible, narrow]);
 
   return (
     <div className="app-root">
-      {wizardOpen && <SetupWizard L={L} hostState={hostState} onClose={() => setWizardOpen(false)} />}
-      <header className="titlebar">
-        <button
-          className="btn ghost titlebar-menu"
-          aria-label={L.shortcuts.title}
-          title={L.shortcuts.title}
-          onClick={() => { if (bridge !== undefined) void bridge.popupMainMenu(); }}
-        ><Icon name="menu" /></button>
-        <span className="titlebar-title">HMH Desktop</span>
-        <span className="titlebar-spacer" aria-hidden="true" />
-      </header>
-      {update !== null && !updateDismissed && (update.progress !== null || update.downloaded || update.error !== '') && (
-        <div className="update-banner" role="status" aria-label={L.update.bannerAria} data-testid="update-banner">
-          <div className="update-banner-main">
-            {update.progress !== null && (
-              <>
-                <span className="update-text">{L.update.downloading(update.latest ?? '?')}</span>
-                <span className="update-progress-text">
-                  {L.update.progress(fmtBytes(update.progress.received), fmtBytes(update.progress.total), `${fmtBytes(update.progress.speedBps)}/s`)}
-                </span>
-                <span className="update-bar" aria-hidden="true">
-                  <span
-                    className="update-bar-fill"
-                    style={{ width: `${update.progress.total > 0 ? Math.min(100, (update.progress.received / update.progress.total) * 100) : 0}%` }}
-                  />
-                </span>
-              </>
-            )}
-            {update.downloaded && (
-              <>
-                <span className="update-text">{L.update.ready(update.latest ?? '?')}<span className="update-hint">{L.update.readyHint}</span></span>
-                <button className="btn primary sm update-restart" onClick={() => { if (bridge !== undefined) void bridge.applyUpdate(); }}>{L.update.restart}</button>
-                <button className="btn ghost sm" title={L.update.laterHint} onClick={() => setUpdateDismissed(true)}>{L.update.later}</button>
-              </>
-            )}
-            {update.error !== '' && !update.downloaded && update.progress === null && (
-              <>
-                <span className="update-text update-error-text">{L.update.checkFailed}:{update.error}</span>
-                <button className="btn ghost sm update-retry" onClick={() => { setUpdateDismissed(false); if (bridge !== undefined) void bridge.checkUpdate(); }}>{L.update.retry}</button>
-                <button className="btn ghost sm" aria-label={L.update.dismiss} onClick={() => setUpdateDismissed(true)}>×</button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {wizardOpen && <SetupWizard L={L} locale={locale} hostState={hostState} providerSetup={providerSetup} dispatchProviderSetup={dispatchProviderSetup}
+        onClose={() => { setWizardOpen(false); dispatchProviderSetup({ type: 'reset' }); }} onProviderSaved={() => { void refreshProviders(); }} />}
+      {/* 统一工具栏(蓝本 §5.8):全宽 52px 玻璃,贯穿侧栏与检查器之上;右侧 150px 留给原生窗口控制 */}
+      <Toolbar
+        L={L}
+        narrow={narrow}
+        sidebarVisible={sidebarVisible}
+        toggleSidebar={toggleSidebar}
+        workspaces={workspaces}
+        newSession={newSession}
+        wsMenu={wsMenu}
+        wsEntries={wsEntries}
+        heading={toolbarTitle}
+        headingTip={titleDetail}
+        activeSession={activeSession}
+        renameActive={() => startRename(activeSession)}
+        exportActive={() => { void exportSession(activeSession); }}
+        archiveActive={() => { void sessionOp(activeSession, 'archive'); }}
+        demoMode={state?.mode === 'fake'}
+        reopenGuide={() => setRuntimeDismissed(false)}
+        noProvider={providers.length === 0 && hostState === 'ready' && state?.mode === 'real'}
+        host={{ connected: hostBadge.connected, label: hostBadge.label, tip: L.toolbar.hostTip(hostBadge.label, hostBadge.detail) }}
+        scrolled={streamEdge.top}
+        busy={busy}
+        runStatus={runStatus}
+        runLabel={runLabel}
+        stop={() => { void interrupt(); }}
+        autoApprove={approvalMode === 'auto'}
+        providers={providers}
+        currentModel={currentModel}
+        chatProvider={chatProvider}
+        switchModel={(name) => { void switchModel(name); }}
+        dockOpen={dockOpen}
+        toggleDock={() => setDockOpen((v) => !v)}
+        openSettings={() => openSettings()}
+        openProviderSettings={() => openSettings('providers')}
+        openShortcuts={openShortcuts}
+        openRemote={() => { setDockOpen(true); setDockTab('remote'); }}
+        openAbout={() => openSettings('about')}
+        locale={locale}
+        setLocale={setLocale}
+        update={update}
+        updateDismissed={updateDismissed}
+        dismissUpdate={() => setUpdateDismissed(true)}
+        applyUpdate={() => { if (bridge !== undefined) void bridge.applyUpdate(); }}
+        checkUpdate={() => { void checkUpdate(); }}
+      />
       <div className={`app-shell${sidebarCollapsed && !narrow ? ' no-sidebar' : ''}${narrow && drawerOpen ? ' drawer-open' : ''}`}>
-      {narrow && drawerOpen && <div className="sidebar-scrim" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
-      {shortcutsOpen && (
-        <div className="cmdk-overlay" role="dialog" aria-label={L.shortcuts.title} onClick={() => setShortcutsOpen(false)}>
-          <div className="cmdk" onClick={(e) => e.stopPropagation()}>
-            <div className="cmdk-head">{L.shortcuts.title}(Ctrl + /)</div>
-            {L.shortcuts.items.map((it) => (
-              <div key={it.k} className="shortcut-row">
-                <span className="shortcut-desc">{it.d}</span>
-                <kbd className="shortcut-key">{it.k}</kbd>
+        {narrow && drawerOpen && <div className="sidebar-scrim" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
+        {state !== null && state.mode === 'fake' && hostState === 'ready' && !runtimeDismissed && (
+          <div className="runtime-guide" role="dialog" aria-label={L.guide.dialogAria}>
+            <div className="runtime-guide-card">
+              <div className="runtime-guide-title">{L.guide.title}</div>
+              <p className="runtime-guide-text">{L.guide.text}</p>
+              <div className="runtime-guide-actions">
+                <button type="button" className="btn primary" disabled={runtimeBusy} onClick={() => void pickRuntime()}>{L.guide.pick}</button>
+                <button type="button" className="btn ghost" disabled={runtimeBusy} onClick={() => setRuntimeDismissed(true)}>{L.guide.dismiss}</button>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {state !== null && state.mode === 'fake' && hostState === 'ready' && !runtimeDismissed && (
-        <div className="runtime-guide" role="dialog" aria-label={L.guide.dialogAria}>
-          <div className="runtime-guide-card">
-            <div className="runtime-guide-title">{L.guide.title}</div>
-            <p className="runtime-guide-text">{L.guide.text}</p>
-            <div className="runtime-guide-actions">
-              <button className="btn primary" disabled={runtimeBusy} onClick={() => void pickRuntime()}>{L.guide.pick}</button>
-              <button className="btn ghost" disabled={runtimeBusy} onClick={() => setRuntimeDismissed(true)}>{L.guide.dismiss}</button>
             </div>
           </div>
-        </div>
-      )}
-      {cmdOpen && (
-        <div className="cmdk-overlay" role="dialog" aria-label={L.cmdk.dialogAria} onClick={() => setCmdOpen(false)}>
-          <div className="cmdk" onClick={(e) => e.stopPropagation()}>
-            <div className="cmdk-head">{L.cmdk.head}</div>
-            {[
-              { cmd: 'new-session', label: L.cmdk.newSession },
-              { cmd: 'tab:overview', label: L.cmdk.ctx(L.dock.tabOverview) },
-              { cmd: 'tab:files', label: L.cmdk.ctx(L.dock.tabFiles) },
-              { cmd: 'tab:diff', label: L.cmdk.ctx(L.dock.tabDiff) },
-              { cmd: 'tab:evidence', label: L.cmdk.ctx(L.dock.tabEvidence) },
-              { cmd: 'tab:logs', label: L.cmdk.ctx(L.dock.tabLogs) },
-              { cmd: 'tab:repos', label: L.cmdk.ctx(L.dock.tabRepos) },
-              { cmd: 'dock', label: L.cmdk.toggleDock },
-              { cmd: 'stop', label: L.cmdk.stopTask },
-            ].map((c) => (
-              <button key={c.cmd} className="cmdk-item" onClick={() => runCommand(c.cmd)}>{c.label}</button>
-            ))}
-          </div>
-        </div>
-      )}
-      {settingsOpen && (
-        <div className="cmdk-overlay" role="dialog" aria-label={L.settings.title} onClick={() => setSettingsOpen(false)}>
-          <div className="cmdk settings" onClick={(e) => e.stopPropagation()}>
-            <div className="cmdk-head">{L.settings.title}</div>
-            <div className="settings-section">{L.settings.runtimeSection}</div>
-            <div className="settings-row">
-              <span>{L.settings.mode}</span>
-              <span className="runtime-mode">{state?.mode === 'real' ? L.settings.modeReal : L.settings.modeFake}</span>
-            </div>
-            {state?.runtimeEntry !== null && (
-              <div className="settings-row">
-                <span>{L.settings.entry}</span>
-                <code className="runtime-entry" title={state?.runtimeEntry ?? ''}>{state?.runtimeEntry}</code>
-              </div>
-            )}
-            <div className="settings-row">
-              <span>{L.settings.switchRuntime}</span>
-              <div className="seg">
-                <button disabled={runtimeBusy} onClick={() => void pickRuntime()}>{L.settings.pickEntry}</button>
-                <button disabled={runtimeBusy} onClick={() => void resetRuntimeAuto()}>{L.settings.resetAuto}</button>
-                <button onClick={() => { setSettingsOpen(false); setWizardOpen(true); }}>{L.settings.rerunWizard}</button>
-              </div>
-            </div>
-            <div className="settings-note">{L.settings.shareNote}</div>
-            <div className="settings-section">{L.settings.prefsSection}</div>
-            <div className="settings-row">
-              <span>{L.settings.appearance}</span>
-              <div className="seg">
-                {(['system', 'light', 'dark'] as Theme[]).map((t) => (
-                  <button key={t} className={theme === t ? 'on' : ''} onClick={() => setTheme(t)} aria-pressed={theme === t}>
-                    {t === 'system' ? L.settings.themeSystem : t === 'light' ? L.settings.themeLight : L.settings.themeDark}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="settings-row">
-              <span>{L.settings.language}</span>
-              <div className="seg">
-                <button className={locale === 'zh' ? 'on' : ''} onClick={() => setLocale('zh')} aria-pressed={locale === 'zh'}>中文</button>
-                <button className={locale === 'en' ? 'on' : ''} onClick={() => setLocale('en')} aria-pressed={locale === 'en'}>English</button>
-              </div>
-            </div>
-            <div className="settings-row">
-              <span>{L.settings.enterBehavior}</span>
-              <div className="seg">
-                <button className={enterSends ? 'on' : ''} onClick={() => setEnterBehavior(true)}>{L.settings.send}</button>
-                <button className={!enterSends ? 'on' : ''} onClick={() => setEnterBehavior(false)}>{L.settings.newline}</button>
-              </div>
-            </div>
-            <div className="settings-section">{L.settings.runtimeWriteSection}</div>
-            <div className="settings-row">
-              <span>{L.settings.approvalMode}</span>
-              <div className="seg">
-                <button className={approvalMode === 'ask' ? 'on' : ''} onClick={() => void switchApproval('ask')}>{L.settings.ask}</button>
-                <button className={approvalMode === 'auto' ? 'on' : ''} onClick={() => void switchApproval('auto')}>{L.settings.auto}</button>
-              </div>
-            </div>
-            <div className="settings-note">{L.settings.autoNote}</div>
-            <div className="settings-section">{L.settings.providerSection}</div>
-            <div className="provider-list">
-              {providers.map((p) => (
-                <div key={p.name} className="provider-row">
-                  <span className="provider-name">{p.name}</span>
-                  <span className="provider-model">{p.model}</span>
-                  <span className="provider-key" title={L.settings.keyStatus}>{p.hasKey ? L.settings.hasKey(p.keyTail ?? '????') : L.settings.noKey}</span>
-                </div>
-              ))}
-              {providers.length === 0 && <div className="empty-hint">{L.settings.noProvider}</div>}
-            </div>
-            <div className="provider-form">
-              <input placeholder={L.settings.providerNamePh} value={providerForm.name} onChange={(e) => setProviderForm({ ...providerForm, name: e.target.value })} aria-label={L.settings.providerName} />
-              <input placeholder={L.settings.providerBaseUrlPh} value={providerForm.baseUrl} onChange={(e) => setProviderForm({ ...providerForm, baseUrl: e.target.value })} aria-label={L.settings.providerBaseUrl} />
-              <input placeholder={L.settings.providerModelPh} value={providerForm.model} onChange={(e) => setProviderForm({ ...providerForm, model: e.target.value })} aria-label={L.settings.providerModel} />
-              <input type="password" placeholder={L.settings.providerKeyPh} value={providerForm.apiKey} onChange={(e) => setProviderForm({ ...providerForm, apiKey: e.target.value })} aria-label={L.settings.providerApiKey} />
-              <button className="btn primary sm" onClick={() => void saveProvider()}>{L.settings.saveProvider}</button>
-            </div>
-            {providerHint !== '' && <div className="settings-note" role="status">{providerHint}</div>}
-          </div>
-        </div>
-      )}
-      <aside className="sidebar" aria-label={L.nav.sessions} aria-hidden={narrow && !drawerOpen ? true : undefined}>
-        <div className="sidebar-head">
-          <div className="new-session-group">
-            <button className="btn primary grow" onClick={newSession} title={workspaces !== null ? L.sidebar.newInWs(workspaces.items.find((w) => w.id === workspaces.current)?.name ?? '') : ''}>{L.sidebar.newSession}</button>
-            <button
-              className="btn primary"
-              aria-label={L.sidebar.pickWsFirst}
-              title={L.sidebar.pickWsFirst}
-              aria-expanded={wsMenuOpen}
-              onClick={() => setWsMenuOpen((v) => !v)}
-              disabled={workspaces === null}
-            ><Icon name="chevron-down" /></button>
-          </div>
-          <input
-            className="session-search"
-            type="search"
-            placeholder={L.sidebar.searchPlaceholder}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label={L.sidebar.searchPlaceholder}
-          />
-          <select
-            className="status-filter"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'running' | 'ok' | 'failed')}
-            aria-label={L.sidebar.filterAria}
-          >
-            <option value="all">{L.sidebar.filterAll}</option>
-            <option value="running">{L.sidebar.filterRunning}</option>
-            <option value="ok">{L.sidebar.filterDone}</option>
-            <option value="failed">{L.sidebar.filterFailed}</option>
-          </select>
-        </div>
-        {/* 工作区管理栏(对标 DSH:切换/添加;runtime 语义=全局 cwd) */}
-        <button
-          className="workspace-bar"
-          aria-label={L.sidebar.workspaceBarAria}
-          aria-expanded={wsMenuOpen}
-          onClick={() => setWsMenuOpen((v) => !v)}
-        >
-          <span className="ws-bar-label">{L.sidebar.workspaceBar}</span>
-          <span className="ws-bar-name">{workspaces !== null ? (workspaces.items.find((w) => w.id === workspaces.current)?.name ?? L.dock.none) : L.dock.loading}</span>
-          <span className="ws-bar-caret" aria-hidden="true"><Icon name="chevron-down" /></span>
-        </button>
-        {wsMenuOpen && (
-          <>
-            <div className="ws-menu-backdrop" onClick={() => setWsMenuOpen(false)} aria-hidden="true" />
-            <div className="ws-menu" role="menu" aria-label={L.sidebar.wsMenuAria}>
-              {workspaces !== null && workspaces.items.map((w) => (
-                <button
-                  key={w.id}
-                  role="menuitem"
-                  className={`ws-menu-item${w.id === workspaces.current ? ' current' : ''}`}
-                  onClick={() => void newSessionIn(w.id)}
-                  title={L.sidebar.newInWs(w.name)}
-                >
-                  <span className="ws-menu-name"><Icon name="folder" className="hmh-icon-flow" />{w.name}</span>
-                  <span className="ws-menu-path">{w.path}</span>
-                  {w.id === workspaces.current && <span className="ws-menu-check">✓ {L.sidebar.wsCurrent}</span>}
-                </button>
-              ))}
-              <button role="menuitem" className="ws-menu-item add" onClick={() => { setWsMenuOpen(false); void addWorkspaceBrowse(); }}>
-                <span className="ws-menu-name">{L.sidebar.wsAdd}</span>
-              </button>
-            </div>
-          </>
         )}
-        <div className="session-list" role="list">
-          {sessionGroups.map((g) => {
-            // 搜索时强制展开(过滤结果必须可见);打开会话时该组已自动展开
-            const collapsed = collapsedGroups.has(g.cwd) && search.trim() === '';
-            return (
-              <div key={g.cwd || '(none)'} className="ws-group">
-                <button
-                  className="ws-group-head"
-                  aria-expanded={!collapsed}
-                  aria-label={L.sidebar.wsGroupAria(g.name, g.items.length)}
-                  title={g.cwd !== '' ? L.sidebar.sessionIn(g.cwd) : ''}
-                  onClick={() => toggleGroup(g.cwd)}
-                >
-                  <span className={`ws-group-caret${collapsed ? '' : ' open'}`} aria-hidden="true"><Icon name="chevron-down" /></span>
-                  <span className="ws-group-name"><Icon name="folder" className="hmh-icon-flow" />{g.name}</span>
-                  <span className="ws-group-count">{L.sidebar.sessionCountUnit(g.items.length)}</span>
-                </button>
-                {!collapsed && g.items.map((s) => (
-                  <div key={s.id} role="listitem" className={`session-row${s.id === activeSession ? ' active' : ''}`}>
-                    <button
-                      className="session-item"
-                      onClick={() => void openSession(s.id)}
-                      aria-label={L.sidebar.openAria(s.title !== '' ? s.title : s.id)}
-                    >
-                      <span className="session-title">{pinned.has(s.id) ? L.sidebar.pinnedFirst : ''}{s.title !== '' ? s.title : s.task.slice(0, 40) || s.id}</span>
-                      <span className="session-time">{busySessions.has(s.id) && <span className="session-running-dot" title={L.sidebar.runningTitle} aria-label={L.sidebar.runningTitle} />}{s.updatedAt.slice(0, 16).replace('T', ' ')}</span>
-                    </button>
-                    <button className={`session-export${pinned.has(s.id) ? ' pinned' : ''}`} aria-label={pinned.has(s.id) ? L.sidebar.unpinAria(s.id) : L.sidebar.pinAria(s.id)} title={L.sidebar.pinTitle} onClick={() => togglePin(s.id)}><Icon name={pinned.has(s.id) ? 'star-filled' : 'star'} /></button>
-                    <button className="session-export" aria-label={L.sidebar.exportAria(s.id)} title={L.sidebar.exportTitle} onClick={() => void exportSession(s.id)}><Icon name="download" /></button>
-                    <button className="session-export" aria-label={L.sidebar.archiveAria(s.id)} title={L.sidebar.archiveTitle} onClick={() => void sessionOp(s.id, 'archive')}><Icon name="archive" /></button>
-                    <button className="session-export danger" aria-label={L.sidebar.deleteAria(s.id)} title={L.sidebar.deleteTitle} onClick={() => void sessionOp(s.id, 'delete')}><Icon name="trash" /></button>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-          {sessions.length === 0 && <div className="empty-hint">{L.sidebar.empty}</div>}
-          {cursor !== null && (
-            <button className="btn ghost sm more" onClick={() => void refreshSessions(cursor)}>{L.sidebar.loadMore}</button>
-          )}
-          {exportHint !== '' && <div className="export-hint" role="status">{exportHint}</div>}
-        </div>
-      </aside>
+        <Sidebar
+          L={L}
+          ariaHidden={narrow && !drawerOpen}
+          search={search}
+          setSearch={setSearch}
+          searchRef={searchRef}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+          workspaces={workspaces}
+          wsMenu={wsMenu}
+          wsEntries={wsEntries}
+          groups={sessionGroups}
+          collapsed={collapsedGroups}
+          toggleGroup={toggleGroup}
+          total={sessions.length}
+          activeId={activeSession}
+          open={(id) => { void openSession(id); }}
+          pinned={pinned}
+          togglePin={togglePin}
+          exportSession={(id) => { void exportSession(id); }}
+          sessionOp={(id, op) => { void sessionOp(id, op); }}
+          renamingId={renamingId}
+          startRename={startRename}
+          commitRename={(id, title) => { void commitRename(id, title); }}
+          cancelRename={() => setRenamingId(null)}
+          busy={busySessions}
+          hasMore={cursor !== null}
+          loadMore={() => { if (cursor !== null) void refreshSessions(cursor); }}
+        />
 
-      <main className="workspace" aria-label={L.nav.workspace}>
-        <header className="topbar">
-          <button
-            className="btn ghost icon-btn"
-            aria-label={narrow
-              ? (drawerOpen ? L.topbar.closeSidebarDrawer : L.topbar.openSidebarDrawer)
-              : (sidebarCollapsed ? L.topbar.expandSidebar : L.topbar.collapseSidebar)}
-            title={narrow
-              ? (drawerOpen ? L.topbar.closeSidebarDrawer : L.topbar.openSidebarDrawer)
-              : (sidebarCollapsed ? L.topbar.expandSidebar : L.topbar.collapseSidebar)}
-            aria-expanded={narrow ? drawerOpen : undefined}
-            onClick={() => {
-              if (narrow) { setDrawerOpen((v) => !v); return; }
-              setSidebarCollapsed((v) => {
-                try { window.localStorage.setItem('hmh.sidebarCollapsed', v ? '0' : '1'); } catch { /* 私有模式 */ }
-                return !v;
-              });
-            }}
-          >{narrow || !sidebarCollapsed ? <Icon name="panel-collapse" /> : <Icon name="panel-expand" />}</button>
-          <span className={`host-dot ${hostBadge.connected ? 'on' : 'off'}`} aria-hidden="true" />
-          <span className="host-label">{hostBadge.label}{hostBadge.detail !== '' ? ` · ${hostBadge.detail}` : ''}</span>
-          {workspaces !== null && (
-            <span className="topbar-ws" title={L.topbar.workspaceTitle}>{workspaces.items.find((w) => w.id === workspaces.current)?.name ?? L.dock.none}</span>
-          )}
-          {currentModel !== '' && (
-            <span className="model-picker-anchor">
-              <button
-                className="topbar-model as-button"
-                title={L.topbar.modelMenuTitle}
-                aria-label={L.topbar.modelMenuAria}
-                aria-expanded={modelMenuOpen}
-                onClick={() => setModelMenuOpen((v) => !v)}
-                disabled={providers.length < 2}
-              >{currentModel}<Icon name="chevron-down" /></button>
-              {modelMenuOpen && (
-                <>
-                  <div className="ws-menu-backdrop" onClick={() => setModelMenuOpen(false)} aria-hidden="true" />
-                  <div className="ws-menu model-menu" role="menu" aria-label={L.topbar.modelMenuAria}>
-                    {providers.map((p) => (
-                      <button
-                        key={p.name}
-                        role="menuitem"
-                        className={`ws-menu-item${p.name === chatProvider ? ' current' : ''}`}
-                        onClick={() => void switchModel(p.name)}
-                        title={p.baseUrl}
-                      >
-                        <span className="ws-menu-name">{p.model}</span>
-                        <span className="ws-menu-path">{p.name}{p.hasKey ? '' : ' · no key'}</span>
-                        {p.name === chatProvider && <span className="ws-menu-check">✓ {L.topbar.modelCurrent}</span>}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </span>
-          )}
-          <span className="spacer" />
-          {state?.mode === 'fake' && (
-            <button className="guide-pill" title={L.topbar.demoBadgeTitle} onClick={() => setRuntimeDismissed(false)}>{L.topbar.demoBadge}</button>
-          )}
-          {providers.length === 0 && hostState === 'ready' && state?.mode === 'real' && (
-            <button className="guide-pill" onClick={() => setSettingsOpen(true)}>{L.topbar.noProvider}</button>
-          )}
-          {busy && runStatus !== null && (
-            <span className={`status-chip status-${runStatus}`}>
-              <span className="dot" aria-hidden="true" />
-              {statusLabel(runStatus)}
-            </span>
-          )}
-          {busy && <button className="btn danger" onClick={() => void interrupt()}>{L.topbar.stop}</button>}
-          <span className={`approval-mode${approvalMode === 'auto' ? ' auto' : ''}`} title={L.topbar.approvalTitle}>{L.topbar.approval}:{approvalMode === 'ask' ? L.topbar.approvalAsk : L.topbar.approvalAuto}</span>
-          <button className="btn ghost" aria-label={L.topbar.settingsAria} onClick={() => setSettingsOpen(true)}><Icon name="sliders" /></button>
-          <div className="seg lang-seg" role="group" aria-label={L.settings.language}>
-            <button className={locale === 'zh' ? 'on' : ''} onClick={() => setLocale('zh')} aria-pressed={locale === 'zh'} title="中文">中</button>
-            <button className={locale === 'en' ? 'on' : ''} onClick={() => setLocale('en')} aria-pressed={locale === 'en'} title="English">EN</button>
-          </div>
-          <button className="btn ghost" onClick={() => setDockOpen((v) => !v)} aria-expanded={dockOpen}>
-            {dockOpen ? L.topbar.collapseDock : L.topbar.expandDock}
-          </button>
-        </header>
-
-        <div className="stream" ref={streamRef} aria-live="polite">
-          {items.length === 0 && streaming === '' && (
-            <div className="empty-hint big">
-              {activeSession === '' ? L.stream.emptyNoSession : L.stream.emptyWithSession}
-            </div>
-          )}
-          {items.map((it) => {
-            if (it.kind === 'user') {
-              return (
-                <article key={it.id} className="turn user">
-                  <TurnText text={it.text} />
-                </article>
-              );
-            }
-            if (it.kind === 'assistant') {
-              return (
-                <article key={it.id} className="turn assistant">
-                  <TurnText text={it.text} />
-                </article>
-              );
-            }
-            if (it.kind === 'tool') {
-              return (
-                <details key={it.id} className="tool-card">
-                  <summary>
-                    <span className={`tool-badge${it.isError === true ? ' err' : ''}`}><Icon name={it.isError === true ? 'x' : 'cog'} /></span>
-                    {it.name}
-                    {it.outputPreview === undefined ? <span className="tool-running">{L.stream.toolRunning}</span> : null}
-                  </summary>
-                  <pre className="tool-io">{it.argsPreview}</pre>
-                  {it.outputPreview !== undefined && <pre className="tool-io out">{it.outputPreview}</pre>}
-                </details>
-              );
-            }
-            if (it.kind === 'approval') {
-              const scopeKey = approvalScopeOf(it.tool);
-              const scopeText = scopeKey === 'write' ? L.stream.scopeWrite
-                : scopeKey === 'delete' ? L.stream.scopeDelete
-                : scopeKey === 'exec' ? L.stream.scopeExec
-                : scopeKey === 'net' ? L.stream.scopeNet
-                : scopeKey === 'read' ? L.stream.scopeRead
-                : L.stream.scopeTool;
-              return (
-                <article key={it.id} className="turn approval-card" aria-label={L.stream.approvalAria}>
-                  <div className="approval-head">
-                    <Icon name="shield" /> {L.stream.needApproval}:{it.tool}
-                  </div>
-                  {/* HIG P3(RFC §3):目标路径/权限说明结构化展示——
-                      数据全部来自 approval payload 既有参数,展示层解析;UI 不替代 runtime 审批门 */}
-                  <div className="approval-fields">
-                    <div className="approval-field">
-                      <span className="approval-k">{L.stream.approvalTargetLabel}</span>
-                      <code className="approval-v mono">{approvalTargetOf(it.argsPreview)}</code>
-                    </div>
-                    <div className="approval-field">
-                      <span className="approval-k">{L.stream.approvalScopeLabel}</span>
-                      <span className="approval-v">{scopeText}</span>
-                    </div>
-                  </div>
-                  <pre className="tool-io">{it.argsPreview}</pre>
-                  <p className="approval-risk">{it.risk}</p>
-                  <div className="approval-actions">
-                    <button className="btn primary" disabled={approvalBusy} onClick={() => void approve(true)}>{L.stream.approve}</button>
-                    <button className="btn ghost" disabled={approvalBusy} onClick={() => void approve(false)}>{L.stream.reject}</button>
-                  </div>
-                </article>
-              );
-            }
-            if (it.kind === 'artifact') {
-              return (
-                <div key={it.id} className="artifact-card" aria-label={L.stream.artifactAria}>
-                  <Icon name="package" />
-                  <span className="artifact-title">{it.title}</span>
-                  <span className="artifact-hint">{L.stream.artifactHint}</span>
-                </div>
-              );
-            }
-            if (it.kind === 'turnsum') {
-              return <div key={it.id} className="turn-sum" aria-label={L.stream.turnSumAria}>{L.stream.turnSum(it.turns, it.tools, it.tokens)}</div>;
-            }
-            return (
-              <article key={it.id} className="turn system">
-                <div className="status-chip status-failed"><span className="dot" aria-hidden="true" />{it.code}</div>
-                <p className="turn-text">{it.message}</p>
-                <div className="err-meta">{L.stream.errMeta(it.sessionId, it.runId)}</div>
-              </article>
-            );
-          })}
-          {streaming !== '' && (
-            <article className="turn streaming assistant">
-              <TurnText text={streaming} cursor={<span className="cursor" aria-hidden="true">▍</span>} />
-            </article>
-          )}
-        </div>
-
-        <footer
-          className={`composer${dragOver ? ' dragover' : ''}`}
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={(e) => { if (e.currentTarget === e.target) setDragOver(false); }}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); addDroppedFiles([...e.dataTransfer.files]); }}
-        >
-          {dragOver && <div className="drop-hint" aria-live="polite">{L.composer.dropHint}</div>}
-          {activeSession !== '' && draft.trim().startsWith('/repo') && (
-            <RepoSlashPanel
-              L={L}
-              wsPath={workspaces !== null ? (workspaces.items.find((w) => w.id === workspaces.current)?.path ?? '') : ''}
-              onOpenPanel={() => { setDockOpen(true); setDockTab('repos'); }}
-            />
-          )}
-          {attOpen && (
-            <div className="att-picker" role="dialog" aria-label={L.composer.attachAriaDialog}>
-              <input
-                autoFocus
-                className="session-search"
-                placeholder={L.composer.attachSearchPh}
-                value={attQuery}
-                onChange={(e) => { setAttQuery(e.target.value); void searchFiles(e.target.value); }}
-                onKeyDown={(e) => { if (e.key === 'Escape') { setAttOpen(false); setAttResults([]); } }}
-                aria-label={L.composer.attachSearchAria}
-              />
-              <div className="att-results">
-                {attResults.map((f) => (
-                  <button key={f.path} className="fs-row" onClick={() => {
-                    setAttachments((prev) => (prev.some((a) => a.path === f.path) ? prev : [...prev, f]));
-                    setAttOpen(false); setAttQuery(''); setAttResults([]);
-                  }}><Icon name="file" className="hmh-icon-flow" />{f.rel}</button>
-                ))}
-                {attQuery !== '' && attResults.length === 0 && <div className="empty-hint">{L.composer.attachEmpty}</div>}
-              </div>
-            </div>
-          )}
-          {attachments.length > 0 && (
-            <div className="att-chips">
-              {attachments.map((a) => (
-                <span key={a.path} className="att-chip">
-                  <Icon name="file" className="hmh-icon-flow" />{a.rel}
-                  <button aria-label={L.composer.removeAttachAria(a.rel)} onClick={() => setAttachments((prev) => prev.filter((x) => x.path !== a.path))}><Icon name="x" /></button>
-                </span>
-              ))}
-            </div>
-          )}
-          {images.length > 0 && (
-            <div className="att-chips">
-              {images.map((im, i) => (
-                <span key={im.dataUrl.slice(-64)} className="att-chip img" aria-label={L.composer.pasteImageAria(i + 1)}>
-                  <img src={im.dataUrl} alt={im.name} className="att-thumb" />
-                  <button aria-label={L.composer.removeImageAria(i + 1)} onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}><Icon name="x" /></button>
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="composer-row">
-            <button className="btn ghost" aria-label={L.composer.attachAria} title={L.composer.attachTitle} onClick={() => setAttOpen((v) => !v)} disabled={activeSession === ''}>@</button>
-            <button className="btn ghost" aria-label={L.composer.uploadAria} title={L.composer.uploadTitle} onClick={() => void uploadFiles()} disabled={activeSession === ''}><Icon name="paperclip" /></button>
-            <textarea
-            value={draft}
-            placeholder={activeSession === ''
-              ? L.composer.phNoSession
-              : busy
-                ? L.composer.phBusy
-                : enterSends
-                  ? L.composer.phEnterSend
-                  : L.composer.phCtrlEnter}
-            disabled={activeSession === ''}
-            onChange={(e) => setDraft(e.target.value)}
-            onPaste={(e) => {
-              const files = [...e.clipboardData.files];
-              if (files.length === 0) return;
-              e.preventDefault();
-              void addImageFiles(files).then((err) => { if (err !== '') setExportHint(err); });
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              const plain = !e.shiftKey && !e.ctrlKey && !e.metaKey;
-              const withCtrl = e.ctrlKey || e.metaKey;
-              const shouldAct = busy ? plain || withCtrl : (enterSends ? plain : withCtrl);
-              if (shouldAct) {
-                e.preventDefault();
-                if (busy) void inject();
-                else void send();
-              }
-            }}
-            aria-label={L.composer.inputAria}
+        <main className="workspace" aria-label={L.nav.workspace}>
+          <ChatStream
+            L={L}
+            items={items}
+            streaming={streaming}
+            wait={wait}
+            queuedId={queuedId}
+            activeSession={activeSession}
+            approvalBusy={approvalBusy}
+            approve={(granted) => { void approve(granted); }}
+            onNewSession={newSession}
+            onEdge={setStreamEdge}
+            onSetupModel={() => openSettings('providers')}
+            sidebarIsDrawer={narrow}
           />
-            <div className="composer-side">
-              <button
-                className={`btn send ${busy ? 'ghost' : 'primary'}`}
-                onClick={() => (busy ? void inject() : void send())}
-                disabled={draft.trim() === '' || activeSession === ''}
-              >
-                {busy ? L.composer.inject : L.composer.send}
-              </button>
-            </div>
-          </div>
-        </footer>
-      </main>
 
-      {dockOpen && (
-        <aside className="dock" aria-label={L.nav.dock}>
-          <div className="dock-tabs" role="tablist">
-            {(['overview', 'files', 'diff', 'evidence', 'logs', 'remote', 'repos'] as DockTab[]).map((t) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={dockTab === t}
-                className={`dock-tab${dockTab === t ? ' active' : ''}`}
-                onClick={() => setDockTab(t)}
-              >
-                {t === 'overview' ? L.dock.tabOverview : t === 'files' ? L.dock.tabFiles : t === 'diff' ? L.dock.tabDiff : t === 'evidence' ? L.dock.tabEvidence : t === 'logs' ? L.dock.tabLogs : t === 'remote' ? L.dock.tabRemote : L.dock.tabRepos}
-              </button>
-            ))}
-          </div>
-          <div className="dock-body">
-            {dockTab === 'overview' && (
-              <>
-                <div className="dock-row"><span className="dock-k">{L.dock.hostState}</span><span className="dock-v">{hostBadge.label}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.runtimeVersion}</span><span className="dock-v">{state?.hostVersion ?? L.dock.noData}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.mode}</span><span className="dock-v">{state?.mode ?? L.dock.none}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.sessionCount}</span><span className="dock-v">{sessions.length}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.currentSession}</span><span className="dock-v">{activeSession === '' ? L.dock.none : activeSession}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.runState}</span><span className="dock-v">{runStatus === null ? L.status.idle : statusLabel(runStatus)}</span></div>
-                <div className="dock-note">{L.dock.overviewNote}</div>
-              </>
+          <Composer
+            L={L}
+            activeSession={activeSession}
+            busy={busy}
+            scrolled={streamEdge.bottom}
+            noModel={noModel}
+            setupModel={() => openSettings('providers')}
+            draft={draft}
+            setDraft={setDraft}
+            enterSends={enterSends}
+            send={() => { void send(); }}
+            inject={() => { void inject(); }}
+            attachments={attachments}
+            images={images}
+            removeAttachment={(path) => setAttachments((prev) => prev.filter((x) => x.path !== path))}
+            removeImage={(i) => setImages((prev) => prev.filter((_, j) => j !== i))}
+            pasteFiles={(files) => { void addImageFiles(files).then((err) => { if (err !== '') toast({ text: err, kind: 'error' }); }); }}
+            dragOver={dragOver}
+            dragOverChange={setDragOver}
+            dropFiles={addDroppedFiles}
+            picker={{
+              open: attOpen, query: attQuery, results: attResults,
+              openIt: () => setAttOpen(true), close: closeAtt,
+              queryChange: (q) => { setAttQuery(q); void searchFiles(q); },
+              pick: (f) => {
+                setAttachments((prev) => (prev.some((a) => a.path === f.path) ? prev : [...prev, f]));
+                closeAtt();
+                setAttQuery('');
+              },
+            }}
+            upload={() => { void uploadFiles(); }}
+            pickFolder={() => { void pickFolderAsWorkspace(); }}
+          >
+            {activeSession !== '' && draft.trim().startsWith('/repo') && (
+              <RepoSlashPanel
+                L={L}
+                wsPath={workspaces !== null ? (workspaces.items.find((w) => w.id === workspaces.current)?.path ?? '') : ''}
+                onOpenPanel={() => { setDockOpen(true); setDockTab('repos'); }}
+              />
             )}
-            {dockTab === 'files' && (
-              <div className="files-pane">
-                {workspaces !== null && (
-                  <div className="ws-picker">
-                    <span className="ws-label">{L.dock.workspace}</span>
-                    <select
-                      value={workspaces.current}
-                      onChange={(e) => void useWorkspace(e.target.value)}
-                      aria-label={L.dock.wsSelectAria}
-                    >
-                      {workspaces.items.map((w) => (
-                        <option key={w.id} value={w.id}>{w.name}</option>
-                      ))}
-                    </select>
-                    <input
-                      className="ws-add"
-                      placeholder={L.dock.addWsPh}
-                      value={wsAddPath}
-                      onChange={(e) => setWsAddPath(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addWorkspace(); } }}
-                      aria-label={L.dock.addWsAria}
-                    />
-                    <button
-                      className="btn ghost sm"
-                      aria-label={L.dock.browseAria}
-                      onClick={() => {
-                        if (bridge === undefined) return;
-                        void bridge.pickDirectory(L.dirDialog.title).then((r) => {
-                          if ('ok' in r && r.ok === true && r.path !== undefined) setWsAddPath(r.path);
-                        });
-                      }}
-                    >{L.dock.browse}</button>
-                  </div>
-                )}
-                <div className="fs-crumbs">
-                  <button className="btn ghost sm" onClick={() => void loadFs(fsData?.parent ?? '')} disabled={fsData === null || fsData.parent === ''}>{L.dock.parent}</button>
-                  <span className="fs-path">{fsPath === '' ? L.dock.wsRoot : fsPath}</span>
-                </div>
-                <div className="fs-list">
-                  {(fsData?.dirs ?? []).map((d) => (
-                    <button key={d.path} className="fs-row dir" onClick={() => void loadFs(d.path)}><Icon name="folder" className="hmh-icon-flow" />{d.name}</button>
-                  ))}
-                  {(fsData?.files ?? []).map((f) => (
-                    <button key={f.path} className="fs-row" onClick={() => void previewFile(f.path)}><Icon name="file" className="hmh-icon-flow" />{f.name}</button>
-                  ))}
-                  {fsData !== null && (fsData.dirs.length === 0 && (fsData.files ?? []).length === 0) && <div className="empty-hint">{L.dock.emptyDir}</div>}
-                  {fsData === null && <div className="empty-hint">{hostState === 'ready' ? L.dock.loading : L.dock.hostNotConnected}</div>}
-                </div>
-                {fsPreview !== null && (
-                  <div className="fs-preview">
-                    <div className="fs-preview-head">{L.dock.previewHead(fsPreview.name)}</div>
-                    <pre className="tool-io out">{fsPreview.text}</pre>
-                  </div>
-                )}
-              </div>
-            )}
-            {dockTab === 'diff' && (
-              <div className="diff-pane">
-                {diff === null && <div className="empty-hint">{hostState === 'ready' ? L.dock.loading : L.dock.hostNotConnected}</div>}
-                {diff !== null && !diff.git && <div className="empty-hint">{L.dock.notGit(diff.cwd)}</div>}
-                {diff !== null && diff.git && (
-                  <>
-                    <div className="fs-preview-head">{L.dock.gitChanges(diff.cwd, diff.changed.length)}</div>
-                    <div className="fs-list">
-                      {diff.changed.map((c) => {
-                        // RFC §2.5:状态不靠颜色单独编码——字母(A/M/D)+ 文字标签双通道
-                        const del = c.state.includes('D');
-                        const add = !del && (c.state.includes('A') || c.state.includes('?'));
-                        const st = del ? 'del' : add ? 'add' : 'mod';
-                        const stateLabel = del ? L.dock.diffStateDel : add ? L.dock.diffStateAdd : L.dock.diffStateMod;
-                        return (
-                          <div key={c.path} className="diff-row">
-                            <span className={`diff-state ${st}`} title={`${stateLabel} (${c.state || 'M'})`}>{c.state || 'M'}</span>
-                            <span className={`diff-state-label ${st}`}>{stateLabel}</span>
-                            <span className="diff-path">{c.path}</span>
-                          </div>
-                        );
-                      })}
-                      {diff.changed.length === 0 && <div className="empty-hint">{L.dock.noChanges}</div>}
-                    </div>
-                    {diff.stat !== '' && <pre className="tool-io out">{diff.stat}</pre>}
-                  </>
-                )}
-              </div>
-            )}
-            {dockTab === 'evidence' && (
-              <div className="evidence-pane">
-                <div className="dock-row"><span className="dock-k">{L.dock.memoryLayers}</span><span className="dock-v">{cog === null ? L.dock.loading : num((cog.memory as { layers?: unknown } | undefined)?.layers)}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.memoryEntries}</span><span className="dock-v">{cog === null ? L.dock.loading : num((cog.memory as { entries?: unknown } | undefined)?.entries)}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.trajectories}</span><span className="dock-v">{cog === null ? L.dock.loading : num(cog.trajectories)}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.auditEvents}</span><span className="dock-v">{cog === null ? L.dock.loading : num(cog.auditEvents)}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.worldModelVer}</span><span className="dock-v">{cog === null ? L.dock.loading : num((cog.worldModel as { version?: unknown } | undefined)?.version)}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.wmBrier}</span><span className="dock-v">{cog === null ? L.dock.loading : num((cog.worldModel as { brier?: unknown } | undefined)?.brier)}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.calibPreds}</span><span className="dock-v">{cog === null ? L.dock.loading : num((cog.calibration as { predictions?: unknown } | undefined)?.predictions)}</span></div>
-                <div className="dock-row"><span className="dock-k">{L.dock.calibReli}</span><span className="dock-v">{cog === null ? L.dock.loading : num((cog.calibration as { reliability?: unknown } | undefined)?.reliability)}</span></div>
-                <div className="dock-note">{L.dock.evidenceNote}</div>
-              </div>
-            )}
-            {dockTab === 'logs' && (
-              <div className="logs-pane">
-                <div className="fs-preview-head">{L.dock.logsHead}</div>
-                <div className="logs-list">
-                  {logs.map((l, i) => (
-                    <div key={`${i}-${l.text.slice(0, 20)}`} className="log-row">
-                      <span className="log-sid">{l.sessionId.slice(0, 10)}</span>
-                      <span className="log-text">{l.text}</span>
-                    </div>
-                  ))}
-                  {logs.length === 0 && <div className="empty-hint">{L.dock.logsEmpty}</div>}
-                </div>
-              </div>
-            )}
-            {dockTab === 'remote' && (
-              <div className="evidence-pane">
-                <div className="fs-preview-head">{L.dock.remoteTitle}</div>
-                <div className="dock-row">
-                  <span className="dock-k">{L.dock.hostState}</span>
-                  <span className="dock-v">{remoteWeb === null ? L.dock.loading : remoteWeb.up ? L.dock.remoteRunning(remoteWeb.version) : L.dock.remoteStopped}</span>
-                </div>
-                <div className="dock-row">
-                  <span className="dock-k">{L.dock.remoteAutostart}</span>
-                  <span className="dock-v">{remoteWeb === null ? L.dock.loading : remoteWeb.autostart ? L.dock.remoteAutostartOn : L.dock.remoteAutostartOff}</span>
-                </div>
-                {remoteWeb !== null && remoteWeb.up && (
-                  <div className="dock-row"><span className="dock-k">{L.dock.remoteLanUrl(`http://${remoteWeb.lanIp || '127.0.0.1'}:${remoteWeb.port}`)}</span></div>
-                )}
-                <div className="remote-actions">
-                  {remoteWeb === null || remoteWeb.up ? (
-                    <button className="btn danger" disabled={remoteBusy || remoteWeb === null} onClick={() => void stopRemoteWeb()}>{remoteBusy ? L.dock.loading : L.dock.remoteStop}</button>
-                  ) : (
-                    <button className="btn primary" disabled={remoteBusy || !remoteWeb.available} title={remoteWeb.available ? '' : L.dock.remoteNoRuntime} onClick={() => void startRemoteWeb()}>{remoteBusy ? L.dock.loading : L.dock.remoteStart}</button>
-                  )}
-                  {remoteWeb !== null && (remoteWeb.autostart ? (
-                    <button className="btn ghost" disabled={remoteBusy} onClick={() => void setRemoteAutostart(false)}>{L.dock.remoteAutostartDisable}</button>
-                  ) : (
-                    <button className="btn ghost" disabled={remoteBusy || !remoteWeb.available} title={remoteWeb.available ? '' : L.dock.remoteNoRuntime} onClick={() => void setRemoteAutostart(true)}>{L.dock.remoteAutostartEnable}</button>
-                  ))}
-                </div>
-                <div className="dock-note">{L.dock.remoteSteps}</div>
-                <div className="dock-note">{L.dock.remoteAutostartHint}</div>
-                <div className="dock-note">{L.dock.remoteStopNote}</div>
-                <div className="dock-note">{L.dock.remoteSecurityNote}</div>
-              </div>
-            )}
-            {dockTab === 'repos' && (
-              <ForgePanel L={L} onAskAgent={(t) => setDraft(t)} onCloned={() => void refreshWorkspaces()} />
-            )}
-          </div>
-        </aside>
-      )}
+          </Composer>
+        </main>
+
+        {dockOpen && (
+          <Inspector
+            L={L}
+            tab={dockTab}
+            setTab={setDockTab}
+            state={state}
+            hostLabel={hostBadge.label}
+            sessionCount={sessions.length}
+            activeSession={activeSession}
+            runLabel={runLabel ?? L.status.idle}
+            hostReady={hostState === 'ready'}
+            files={{
+              workspaces,
+              useWorkspace: (id) => { void useWorkspace(id); },
+              wsAddPath,
+              setWsAddPath,
+              addWorkspace: () => { void addWorkspace(); },
+              browse: () => {
+                if (bridge === undefined) return;
+                void bridge.pickDirectory(L.dirDialog.title).then((r) => {
+                  if ('ok' in r && r.ok === true && r.path !== undefined) setWsAddPath(r.path);
+                });
+              },
+              load: (path) => { void loadFs(path); },
+              path: fsPath,
+              data: fsData,
+              preview: fsPreview,
+              openFile: (path) => { void previewFile(path); },
+            }}
+            diff={diff}
+            cog={cog}
+            logs={logs}
+            remote={{
+              web: remoteWeb,
+              busy: remoteBusy,
+              start: () => { void startRemoteWeb(); },
+              stop: () => { void stopRemoteWeb(); },
+              setAutostart: (on) => { void setRemoteAutostart(on); },
+            }}
+            onAskAgent={(t) => setDraft(t)}
+            onCloned={() => { void refreshWorkspaces(); }}
+          />
+        )}
       </div>
+      <SettingsPanel
+        L={L}
+        open={settingsOpen}
+        tab={settingsTab}
+        setTab={setSettingsTab}
+        close={() => setSettingsOpen(false)}
+        locale={locale}
+        setLocale={setLocale}
+        enterSends={enterSends}
+        setEnterBehavior={setEnterBehavior}
+        reduceMotion={reduceMotion}
+        setReduceMotion={setReduceMotion}
+        material={material}
+        setReduceTransparency={(on) => { if (bridge !== undefined) void bridge.setReduceTransparency(on); }}
+        theme={theme}
+        setTheme={setTheme}
+        state={state}
+        runtimeBusy={runtimeBusy}
+        pickRuntime={() => { void pickRuntime(); }}
+        resetRuntimeAuto={() => { void resetRuntimeAuto(); }}
+        rerunWizard={() => { setSettingsOpen(false); setWizardOpen(true); }}
+        approvalMode={approvalMode}
+        switchApproval={(m) => { void switchApproval(m); }}
+        providers={providers}
+        providerSetup={providerSetup}
+        dispatchProviderSetup={dispatchProviderSetup}
+        providerAdding={providerAdding}
+        setProviderAdding={setProviderAdding}
+        saveProvider={() => { void saveProvider(); }}
+        providerHint={providerHint}
+        appVersion={state?.appVersion ?? ''}
+        checkingUpdate={checkingUpdate}
+        checkUpdate={() => { void checkUpdate(); }}
+      />
+      <CommandPalette L={L} open={cmdOpen} onClose={() => setCmdOpen(false)} commands={commands} />
+      <ShortcutsPanel L={L} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

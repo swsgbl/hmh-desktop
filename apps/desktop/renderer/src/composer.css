@@ -1,0 +1,81 @@
+/* 输入区(蓝本 §5.12,浮动输入卡)。内容层:不透明,自身与祖先链上都不做 backdrop-filter(铁律 3)。 */
+.composer {
+  position: relative; display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 16px 6px; background: var(--hmh-bg-window);
+}
+/* 滚动边缘:会话流下方还有内容(用户上滚了)时,输入区上沿出现发丝线 */
+.composer.is-scrolled { box-shadow: inset 0 0.5px 0 var(--hmh-separator); }
+
+.composer-card {
+  position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px;
+  border-radius: var(--hmh-radius-18);
+  background: var(--hmh-bg-elevated); box-shadow: var(--hmh-shadow-sm);
+  transition: box-shadow var(--hmh-dur-base) var(--hmh-ease-out);
+}
+.composer-card:focus-within { box-shadow: 0 0 0 3px var(--hmh-accent-fill), var(--hmh-shadow-lg); }
+
+.composer-row { display: flex; align-items: flex-end; gap: 8px; }
+.composer textarea {
+  flex: 1; min-width: 0; min-height: 44px; max-height: 200px; padding: 12px 2px;
+  border: 0; outline: none; resize: none; field-sizing: content; overflow-y: auto;
+  background: transparent; color: var(--hmh-label);
+  font: var(--hmh-text-body); line-height: 20px;
+}
+.composer textarea::placeholder { color: var(--hmh-label-tertiary); }
+.composer textarea:disabled { opacity: 0.5; }
+
+/* 圆形钮 28×28:单行时(输入框高 44)下沿留 8,让钮心与文字行心对齐;多行时贴底 */
+.composer-add, .composer-send {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 28px; height: 28px; margin-bottom: 8px; padding: 0; border-radius: var(--hmh-radius-full);
+  transition: background-color var(--hmh-dur-fast) var(--hmh-ease);
+}
+.composer-add { background: var(--hmh-fill-secondary); color: var(--hmh-label); }
+.composer-add:hover:not(:disabled) { background: var(--hmh-fill-primary); }
+.composer-add[aria-expanded='true'] { background: var(--hmh-fill-primary); }
+.composer-send { background: var(--hmh-accent); color: var(--hmh-label-on-accent); }
+.composer-send:hover:not(:disabled) { background: var(--hmh-accent-hover); }
+.composer-send:active:not(:disabled) { background: var(--hmh-accent-active); }
+.composer-add:disabled, .composer-send:disabled { opacity: 0.4; }
+
+/* 卡片下缘 footnote:随 Enter 行为设置变化 */
+.composer-hint { padding-bottom: 2px; text-align: center; font: var(--hmh-text-footnote); color: var(--hmh-label-secondary); }
+
+/* 没有可用的对话模型:footnote 的位置换成一行提示(符号 + 文字)与「去配置」 */
+.composer-alert {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--hmh-control-h-sm); padding-bottom: 2px;
+  font: var(--hmh-text-callout); color: var(--hmh-label);
+}
+.composer-alert .hmh-icon { flex-shrink: 0; color: var(--hmh-orange-text); }
+
+/* @ 引用选择器:卡片内的搜索框 + 结果列表 */
+.att-picker { display: flex; flex-direction: column; gap: 6px; padding: 2px 2px 0; }
+.att-results { max-height: 200px; overflow-y: auto; padding: 5px; border-radius: var(--hmh-radius-10); background: var(--hmh-fill-tertiary); }
+.att-results .fs-row { border-radius: var(--hmh-radius-6); }
+
+/* 附件 chip:圆角 full、fill-secondary 底、12px、带 ×;图片缩略图 44×44 圆角 8 */
+.att-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px; }
+.att-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 4px 0 9px;
+  border-radius: var(--hmh-radius-full); font: var(--hmh-text-callout);
+  background: var(--hmh-fill-secondary); color: var(--hmh-label);
+}
+.att-chip > .hmh-icon { flex-shrink: 0; width: 12px; height: 12px; color: var(--hmh-label-secondary); }
+.att-chip button {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; flex-shrink: 0;
+  border-radius: var(--hmh-radius-full); color: var(--hmh-label-secondary);
+}
+.att-chip button .hmh-icon { width: 12px; height: 12px; color: inherit; }
+.att-chip button:hover { color: var(--hmh-label); background: var(--hmh-fill-primary); }
+.att-chip.img { position: relative; height: auto; padding: 0; background: none; border-radius: 10px; }
+.att-thumb { display: block; width: 44px; height: 44px; object-fit: cover; border-radius: var(--hmh-radius-8); }
+.att-chip.img button { position: absolute; top: -5px; right: -5px; background: var(--hmh-fill-primary); color: var(--hmh-label); }
+.att-chip.img button:hover { color: var(--hmh-red-text); }
+
+/* 拖放悬停:整卡覆盖 accent-fill + 2px accent 圆角环 + 居中说明 */
+.drop-overlay {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border-radius: inherit; background: var(--hmh-accent-fill); box-shadow: inset 0 0 0 2px var(--hmh-accent);
+  font: var(--hmh-text-body); font-weight: var(--hmh-weight-medium); color: var(--hmh-accent-text);
+}

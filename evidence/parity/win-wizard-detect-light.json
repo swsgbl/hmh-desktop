@@ -1,0 +1,115 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "检测",
+          "bounds": [
+            302,
+            231,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "text",
+          "name": "检测到已安装 hmharness v0.0.0-verify",
+          "bounds": [
+            316,
+            281,
+            233,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "默认共享使用它(推荐) · verify://fake-entry",
+          "bounds": [
+            316,
+            310,
+            228,
+            15
+          ]
+        },
+        {
+          "role": "group",
+          "name": "检测",
+          "bounds": [
+            302,
+            363,
+            556,
+            144
+          ]
+        },
+        {
+          "role": "button",
+          "name": "使用它(默认勾选)",
+          "bounds": [
+            302,
+            363,
+            556,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "仍要下载新版",
+          "bounds": [
+            302,
+            413,
+            556,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "用内置精简内核",
+          "bounds": [
+            302,
+            463,
+            556,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "上一步",
+          "bounds": [
+            292,
+            536,
+            77,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "取消",
+          "bounds": [
+            371,
+            536,
+            52,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "下一步",
+          "bounds": [
+            793,
+            536,
+            65,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

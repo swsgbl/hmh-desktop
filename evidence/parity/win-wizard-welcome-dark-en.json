@@ -1,0 +1,75 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "Welcome to HMH Desktop",
+          "bounds": [
+            302,
+            326,
+            556,
+            32
+          ]
+        },
+        {
+          "role": "text",
+          "name": "The local-first HMH Agent workbench. A one-time runtime setup shares the same config and session history with CLI / TUI / the web app.",
+          "bounds": [
+            350,
+            372,
+            459,
+            37
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Back",
+          "bounds": [
+            292,
+            440,
+            68,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Cancel",
+          "bounds": [
+            362,
+            440,
+            69,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Try demo mode first",
+          "bounds": [
+            605,
+            440,
+            150,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Start setup",
+          "bounds": [
+            764,
+            440,
+            94,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

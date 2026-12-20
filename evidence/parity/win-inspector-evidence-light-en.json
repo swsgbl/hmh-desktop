@@ -1,0 +1,270 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "Overview",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Files",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Diff",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Evidence",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Logs",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Remote",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Repos",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-evidence",
+      "items": [
+        {
+          "role": "text",
+          "name": "Cognitive data",
+          "bounds": [
+            817,
+            104,
+            90,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Memory layers",
+          "bounds": [
+            825,
+            138,
+            83,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "3",
+          "bounds": [
+            1130,
+            137,
+            8,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Memory entries",
+          "bounds": [
+            825,
+            168,
+            88,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "12",
+          "bounds": [
+            1125,
+            167,
+            13,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Trajectories",
+          "bounds": [
+            825,
+            198,
+            66,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "7",
+          "bounds": [
+            1131,
+            197,
+            7,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Audit events",
+          "bounds": [
+            825,
+            228,
+            69,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "21",
+          "bounds": [
+            1125,
+            227,
+            13,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "World model version",
+          "bounds": [
+            825,
+            258,
+            115,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "4",
+          "bounds": [
+            1130,
+            257,
+            8,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "WM Brier",
+          "bounds": [
+            825,
+            288,
+            52,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "0.31",
+          "bounds": [
+            1114,
+            287,
+            24,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Calibration predictions",
+          "bounds": [
+            825,
+            318,
+            126,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "46",
+          "bounds": [
+            1122,
+            317,
+            16,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Calibration reliability",
+          "bounds": [
+            825,
+            348,
+            113,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "0.72",
+          "bounds": [
+            1112,
+            347,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Structured facts only; Brier is a calibration metric, not task success rate (audit report P0-D).",
+          "bounds": [
+            817,
+            389,
+            324,
+            34
+          ]
+        }
+      ]
+    }
+  ]
+}

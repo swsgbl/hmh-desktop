@@ -1,0 +1,55 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "就绪",
+          "bounds": [
+            302,
+            304,
+            556,
+            32
+          ]
+        },
+        {
+          "role": "text",
+          "name": "与 CLI / TUI / 网页版共享同一配置和会话历史。",
+          "bounds": [
+            442,
+            350,
+            275,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "默认使用全局配置 ~/.hmharness:与 CLI / TUI / 网页版 7788 共享同一份配置、Provider 与会话历史。",
+          "bounds": [
+            314,
+            389,
+            518,
+            34
+          ]
+        },
+        {
+          "role": "button",
+          "name": "开始使用",
+          "bounds": [
+            780,
+            462,
+            78,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

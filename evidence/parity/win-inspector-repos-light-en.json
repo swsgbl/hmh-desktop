@@ -1,0 +1,300 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "Overview",
+          "bounds": [
+            809,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Files",
+          "bounds": [
+            845,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Diff",
+          "bounds": [
+            881,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Evidence",
+          "bounds": [
+            917,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Logs",
+          "bounds": [
+            953,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Remote",
+          "bounds": [
+            989,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Repos",
+          "bounds": [
+            1025,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-repos",
+      "items": [
+        {
+          "role": "text",
+          "name": "GitHub",
+          "bounds": [
+            823,
+            112,
+            42,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Signed in: swsgbl",
+          "bounds": [
+            885,
+            113,
+            98,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Refresh",
+          "bounds": [
+            823,
+            134,
+            62,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "AtomGit",
+          "bounds": [
+            823,
+            178,
+            49,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "CLI not detected",
+          "bounds": [
+            892,
+            179,
+            93,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "ag is not installed. Install it yourself: GitHub needs GitHub CLI (gh, cli.github.com), AtomGit needs AtomGit CLI (ag); press Refresh once installed.",
+          "bounds": [
+            827,
+            201,
+            278,
+            52
+          ]
+        },
+        {
+          "role": "tablist",
+          "name": "",
+          "bounds": [
+            813,
+            272,
+            335,
+            22
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "GitHub",
+          "bounds": [
+            813,
+            272,
+            59,
+            22
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "AtomGit",
+          "bounds": [
+            876,
+            272,
+            65,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "My repositories",
+          "bounds": [
+            813,
+            304,
+            94,
+            16
+          ]
+        },
+        {
+          "role": "button",
+          "name": "swsgbl/hmh-desktop 2026-10-29",
+          "bounds": [
+            819,
+            331,
+            12,
+            48
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Clone as workspace",
+          "bounds": [
+            837,
+            344,
+            133,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Open in browser",
+          "bounds": [
+            974,
+            344,
+            112,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Ask hmh",
+          "bounds": [
+            1090,
+            344,
+            67,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "swsgbl/ai-learning-os Private2026-10-29",
+          "bounds": [
+            819,
+            393,
+            12,
+            48
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Clone as workspace",
+          "bounds": [
+            837,
+            406,
+            133,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Open in browser",
+          "bounds": [
+            974,
+            406,
+            112,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Ask hmh",
+          "bounds": [
+            1090,
+            406,
+            67,
+            22
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Previous page",
+          "bounds": [
+            882,
+            454,
+            99,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "1",
+          "bounds": [
+            989,
+            457,
+            5,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Next page",
+          "bounds": [
+            1002,
+            454,
+            76,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

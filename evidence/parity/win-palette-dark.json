@@ -1,0 +1,195 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "palette",
+      "items": [
+        {
+          "role": "combobox",
+          "name": "搜索命令",
+          "bounds": [
+            336,
+            139,
+            470,
+            45
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Esc",
+          "bounds": [
+            820,
+            154,
+            22,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "会话",
+          "bounds": [
+            306,
+            191,
+            541,
+            85
+          ]
+        },
+        {
+          "role": "text",
+          "name": "会话",
+          "bounds": [
+            314,
+            199,
+            22,
+            14
+          ]
+        },
+        {
+          "role": "option",
+          "name": "新建会话 Ctrl+N",
+          "bounds": [
+            306,
+            216,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "停止当前任务",
+          "bounds": [
+            306,
+            246,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "group",
+          "name": "视图",
+          "bounds": [
+            306,
+            276,
+            541,
+            145
+          ]
+        },
+        {
+          "role": "text",
+          "name": "视图",
+          "bounds": [
+            314,
+            284,
+            22,
+            14
+          ]
+        },
+        {
+          "role": "option",
+          "name": "显示 / 隐藏侧栏 Ctrl+B",
+          "bounds": [
+            306,
+            301,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "显示 / 隐藏检查器 Ctrl+Alt+I",
+          "bounds": [
+            306,
+            331,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "打开设置 Ctrl+,",
+          "bounds": [
+            306,
+            361,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "键盘快捷键 Ctrl+/",
+          "bounds": [
+            306,
+            391,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "group",
+          "name": "检查器",
+          "bounds": [
+            306,
+            421,
+            541,
+            235
+          ]
+        },
+        {
+          "role": "text",
+          "name": "检查器",
+          "bounds": [
+            314,
+            429,
+            33,
+            14
+          ]
+        },
+        {
+          "role": "option",
+          "name": "上下文:总览",
+          "bounds": [
+            306,
+            446,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "上下文:文件",
+          "bounds": [
+            306,
+            476,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "option",
+          "name": "上下文:变更",
+          "bounds": [
+            306,
+            506,
+            541,
+            30
+          ]
+        },
+        {
+          "role": "text",
+          "name": "↑ ↓ 选择 · Enter 执行 · Esc 关闭",
+          "bounds": [
+            312,
+            538,
+            145,
+            12
+          ]
+        }
+      ]
+    }
+  ]
+}

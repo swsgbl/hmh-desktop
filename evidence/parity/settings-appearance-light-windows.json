@@ -1,0 +1,140 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "通用",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "外观",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "内核",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "审批",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "模型服务",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "关于",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-appearance",
+      "items": [
+        {
+          "role": "text",
+          "name": "外观",
+          "bounds": [
+            298,
+            102,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "外观",
+          "bounds": [
+            306,
+            138,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "外观",
+          "bounds": [
+            690,
+            134,
+            164,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "跟随系统",
+          "bounds": [
+            692,
+            136,
+            68,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "浅色",
+          "bounds": [
+            762,
+            136,
+            44,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "深色",
+          "bounds": [
+            808,
+            136,
+            44,
+            20
+          ]
+        }
+      ]
+    }
+  ]
+}

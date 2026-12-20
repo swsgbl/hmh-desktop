@@ -1,0 +1,265 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "shortcuts",
+      "items": [
+        {
+          "role": "text",
+          "name": "快捷键",
+          "bounds": [
+            354,
+            151,
+            39,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "命令面板",
+          "bounds": [
+            354,
+            184,
+            52,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + K",
+          "bounds": [
+            754,
+            184,
+            46,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "新建会话",
+          "bounds": [
+            354,
+            214,
+            52,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + N",
+          "bounds": [
+            753,
+            214,
+            47,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "设置(Ctrl + Shift + P 同)",
+          "bounds": [
+            354,
+            244,
+            140,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + ,",
+          "bounds": [
+            759,
+            244,
+            41,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "显示 / 隐藏侧栏",
+          "bounds": [
+            354,
+            274,
+            89,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + B",
+          "bounds": [
+            754,
+            274,
+            46,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "显示 / 隐藏检查器",
+          "bounds": [
+            354,
+            304,
+            102,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + Alt + I",
+          "bounds": [
+            727,
+            304,
+            73,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "搜索会话",
+          "bounds": [
+            354,
+            334,
+            52,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + F",
+          "bounds": [
+            755,
+            334,
+            45,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "快捷键帮助",
+          "bounds": [
+            354,
+            364,
+            65,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + /",
+          "bounds": [
+            758,
+            364,
+            42,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "会话列表 / 菜单导航",
+          "bounds": [
+            354,
+            394,
+            115,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "↑ ↓ Enter",
+          "bounds": [
+            740,
+            394,
+            60,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "发送(或注入运行中任务)",
+          "bounds": [
+            354,
+            424,
+            139,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter",
+          "bounds": [
+            768,
+            424,
+            32,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "换行",
+          "bounds": [
+            354,
+            454,
+            26,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Shift + Enter",
+          "bounds": [
+            725,
+            454,
+            75,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "换行模式下的发送",
+          "bounds": [
+            354,
+            484,
+            103,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Ctrl + Enter",
+          "bounds": [
+            731,
+            484,
+            69,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "关闭最上层浮层 / 菜单",
+          "bounds": [
+            354,
+            514,
+            128,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Esc",
+          "bounds": [
+            778,
+            514,
+            22,
+            16
+          ]
+        }
+      ]
+    }
+  ]
+}

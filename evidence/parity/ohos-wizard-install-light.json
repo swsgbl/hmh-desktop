@@ -1,0 +1,613 @@
+{
+  "platform": "ohos",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "rootBounds": [
+    106,
+    58
+  ],
+  "regions": [
+    {
+      "id": "toolbar",
+      "items": [
+        {
+          "role": "button",
+          "name": "收起侧栏",
+          "bounds": [
+            8,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新建会话",
+          "bounds": [
+            52,
+            12,
+            91,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "选择工作区",
+          "bounds": [
+            143,
+            12,
+            22,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "demo-workspace",
+          "bounds": [
+            173,
+            19,
+            96,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "会话操作",
+          "bounds": [
+            273,
+            16,
+            20,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示模式",
+          "bounds": [
+            297,
+            15,
+            67,
+            22
+          ]
+        },
+        {
+          "role": "img",
+          "name": "已连接",
+          "bounds": [
+            896,
+            22,
+            8,
+            8
+          ]
+        },
+        {
+          "role": "button",
+          "name": "fake-m",
+          "bounds": [
+            914,
+            12,
+            92,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "收起上下文",
+          "bounds": [
+            1018,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "设置",
+          "bounds": [
+            1066,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "更多",
+          "bounds": [
+            1114,
+            8,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "items": [
+        {
+          "role": "textbox",
+          "name": "搜索会话…",
+          "bounds": [
+            9,
+            60,
+            208,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "按状态过滤会话",
+          "bounds": [
+            224,
+            60,
+            32,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-workspace",
+          "bounds": [
+            8,
+            94,
+            248,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo 3 个会话",
+          "bounds": [
+            6,
+            130,
+            252,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示: 读取 README 2026-12-04 10:20",
+          "bounds": [
+            16,
+            154,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新会话 2026-12-04 00:18",
+          "bounds": [
+            16,
+            182,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示: 整理笔记 2026-12-03 16:45",
+          "bounds": [
+            16,
+            210,
+            190,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stream",
+      "items": [
+        {
+          "role": "text",
+          "name": "开始新会话",
+          "bounds": [
+            477,
+            226,
+            111,
+            26
+          ]
+        },
+        {
+          "role": "text",
+          "name": "新建一个会话,或从左侧选择",
+          "bounds": [
+            452,
+            262,
+            160,
+            15
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新建会话",
+          "bounds": [
+            490,
+            293,
+            85,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "composer",
+      "items": [
+        {
+          "role": "button",
+          "name": "添加附件",
+          "bounds": [
+            291,
+            621,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "任务输入",
+          "bounds": [
+            327,
+            613,
+            410,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "发送",
+          "bounds": [
+            745,
+            621,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter 发送 · Shift+Enter 换行",
+          "bounds": [
+            280,
+            676,
+            504,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "总览",
+          "bounds": [
+            808,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "文件",
+          "bounds": [
+            844,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "变更",
+          "bounds": [
+            880,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "证据",
+          "bounds": [
+            916,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "日志",
+          "bounds": [
+            952,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "远程",
+          "bounds": [
+            988,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "仓库",
+          "bounds": [
+            1024,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-overview",
+      "items": [
+        {
+          "role": "text",
+          "name": "运行时",
+          "bounds": [
+            812,
+            104,
+            336,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "host 状态",
+          "bounds": [
+            824,
+            137,
+            52,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "已连接",
+          "bounds": [
+            1098,
+            137,
+            40,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "runtime 版本",
+          "bounds": [
+            824,
+            167,
+            70,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-0.0.0",
+          "bounds": [
+            1078,
+            167,
+            60,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "模式",
+          "bounds": [
+            824,
+            197,
+            25,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake",
+          "bounds": [
+            1113,
+            197,
+            25,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "会话",
+          "bounds": [
+            812,
+            237,
+            336,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "会话数",
+          "bounds": [
+            824,
+            270,
+            37,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "3",
+          "bounds": [
+            1130,
+            270,
+            8,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "当前会话",
+          "bounds": [
+            824,
+            300,
+            49,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "—",
+          "bounds": [
+            1130,
+            299,
+            8,
+            17
+          ]
+        },
+        {
+          "role": "text",
+          "name": "运行状态",
+          "bounds": [
+            824,
+            330,
+            49,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "空闲",
+          "bounds": [
+            1111,
+            330,
+            27,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "工具轨迹默认折叠;证据缺失显示\"无数据\",不假填 0。",
+          "bounds": [
+            812,
+            370,
+            336,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wizard",
+      "items": [
+        {
+          "role": "heading",
+          "name": "正在安装 hmh 内核…",
+          "bounds": [
+            302,
+            275,
+            556,
+            26
+          ]
+        },
+        {
+          "role": "text",
+          "name": "在本机浏览器先下载 hmh-offline-bundle.tar.gz,再在终端粘贴这一行:",
+          "bounds": [
+            382,
+            313,
+            396,
+            21
+          ]
+        },
+        {
+          "role": "text",
+          "name": "D=$(ls /storage/media/100/local/files/Docs/Download/hmh-offline-bundle.tar.gz 2>/dev/null || ls ~/Download/hmh-offline-bundle.tar.gz 2>/dev/null); cd /data/local/tmp && busybox tar xzf \"$D\" && sh hmh-bundle/install.sh",
+          "bounds": [
+            312,
+            356,
+            486,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "复制",
+          "bounds": [
+            806,
+            356,
+            42,
+            25
+          ]
+        },
+        {
+          "role": "text",
+          "name": "命令会:安装 hmh 内核 → 修补启动器 → 启动服务(0.0.0.0:7788)。",
+          "bounds": [
+            391,
+            414,
+            379,
+            21
+          ]
+        },
+        {
+          "role": "text",
+          "name": "已自动等待本机服务就绪… (2/60,装好后自动连接)",
+          "bounds": [
+            326,
+            448,
+            268,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "上一步",
+          "bounds": [
+            292,
+            492,
+            76,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "取消",
+          "bounds": [
+            370,
+            492,
+            51,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "停止等待",
+          "bounds": [
+            779,
+            492,
+            79,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toast",
+      "items": []
+    }
+  ]
+}

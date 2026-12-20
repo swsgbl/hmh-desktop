@@ -1,0 +1,65 @@
+{
+  "platform": "windows",
+  "theme": "dark",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-session",
+      "items": [
+        {
+          "role": "menuitem",
+          "name": "Rename…",
+          "bounds": [
+            225,
+            225,
+            235,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Pin",
+          "bounds": [
+            225,
+            247,
+            235,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Export Markdown",
+          "bounds": [
+            225,
+            269,
+            235,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Archive (recoverable)",
+          "bounds": [
+            225,
+            302,
+            235,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "Move to Trash (recoverable)",
+          "bounds": [
+            225,
+            324,
+            235,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

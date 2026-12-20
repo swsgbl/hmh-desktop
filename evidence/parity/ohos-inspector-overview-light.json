@@ -1,0 +1,648 @@
+{
+  "platform": "ohos",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "rootBounds": [
+    106,
+    58
+  ],
+  "regions": [
+    {
+      "id": "toolbar",
+      "items": [
+        {
+          "role": "button",
+          "name": "收起侧栏",
+          "bounds": [
+            8,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新建会话",
+          "bounds": [
+            52,
+            12,
+            91,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "选择工作区",
+          "bounds": [
+            143,
+            12,
+            22,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "新会话",
+          "bounds": [
+            173,
+            19,
+            37,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "会话操作",
+          "bounds": [
+            214,
+            16,
+            20,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示模式",
+          "bounds": [
+            238,
+            15,
+            67,
+            22
+          ]
+        },
+        {
+          "role": "img",
+          "name": "已连接",
+          "bounds": [
+            896,
+            22,
+            8,
+            8
+          ]
+        },
+        {
+          "role": "button",
+          "name": "fake-m",
+          "bounds": [
+            914,
+            12,
+            92,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "收起上下文",
+          "bounds": [
+            1018,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "设置",
+          "bounds": [
+            1066,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "更多",
+          "bounds": [
+            1114,
+            8,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "items": [
+        {
+          "role": "textbox",
+          "name": "搜索会话…",
+          "bounds": [
+            9,
+            60,
+            208,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "按状态过滤会话",
+          "bounds": [
+            224,
+            60,
+            32,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-workspace",
+          "bounds": [
+            8,
+            94,
+            248,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo 4 个会话",
+          "bounds": [
+            6,
+            130,
+            252,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新会话 2026-12-09 14:18",
+          "bounds": [
+            16,
+            154,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示: 读取 README 2026-12-04 10:20",
+          "bounds": [
+            16,
+            182,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新会话 2026-12-04 00:18",
+          "bounds": [
+            16,
+            210,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示: 整理笔记 2026-12-03 16:45",
+          "bounds": [
+            16,
+            238,
+            190,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stream",
+      "items": [
+        {
+          "role": "text",
+          "name": "整理 demo 要点并写入 docs/summary.md",
+          "bounds": [
+            467,
+            72,
+            309,
+            38
+          ]
+        },
+        {
+          "role": "button",
+          "name": "read_file 29ms",
+          "bounds": [
+            288,
+            122,
+            181,
+            30
+          ]
+        },
+        {
+          "role": "text",
+          "name": "需要批准:write_file",
+          "bounds": [
+            334,
+            178,
+            426,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "写入工作区文件 out.txt(模拟)",
+          "bounds": [
+            304,
+            204,
+            456,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "目标",
+          "bounds": [
+            314,
+            243,
+            36,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "out.txt",
+          "bounds": [
+            360,
+            242,
+            390,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "权限",
+          "bounds": [
+            314,
+            272,
+            36,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "文件写入(工作区范围)",
+          "bounds": [
+            360,
+            272,
+            390,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "{\"path\":\"out.txt\",\"content\":\"hi\"}",
+          "bounds": [
+            314,
+            311,
+            436,
+            18
+          ]
+        },
+        {
+          "role": "text",
+          "name": "已批准",
+          "bounds": [
+            723,
+            354,
+            37,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "write_file 31ms",
+          "bounds": [
+            288,
+            399,
+            189,
+            30
+          ]
+        },
+        {
+          "role": "text",
+          "name": "out.txt",
+          "bounds": [
+            324,
+            447,
+            197,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "交付物(工作区相对路径;可在 Files 面板预览)",
+          "bounds": [
+            529,
+            448,
+            235,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "echo: 整理 demo 要点并写入 docs/summary.md(已执行写入)",
+          "bounds": [
+            288,
+            481,
+            488,
+            24
+          ]
+        },
+        {
+          "role": "text",
+          "name": "1 回合 · 3 次工具",
+          "bounds": [
+            288,
+            517,
+            488,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "id": "composer",
+      "items": [
+        {
+          "role": "button",
+          "name": "添加附件",
+          "bounds": [
+            291,
+            621,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "任务输入",
+          "bounds": [
+            327,
+            613,
+            410,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "发送",
+          "bounds": [
+            745,
+            621,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter 发送 · Shift+Enter 换行",
+          "bounds": [
+            280,
+            676,
+            504,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "总览",
+          "bounds": [
+            808,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "文件",
+          "bounds": [
+            844,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "变更",
+          "bounds": [
+            880,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "证据",
+          "bounds": [
+            916,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "日志",
+          "bounds": [
+            952,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "远程",
+          "bounds": [
+            988,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "仓库",
+          "bounds": [
+            1024,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-overview",
+      "items": [
+        {
+          "role": "text",
+          "name": "运行时",
+          "bounds": [
+            812,
+            104,
+            336,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "host 状态",
+          "bounds": [
+            824,
+            137,
+            52,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "已连接",
+          "bounds": [
+            1098,
+            137,
+            40,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "runtime 版本",
+          "bounds": [
+            824,
+            167,
+            70,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-0.0.0",
+          "bounds": [
+            1078,
+            167,
+            60,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "模式",
+          "bounds": [
+            824,
+            197,
+            25,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake",
+          "bounds": [
+            1113,
+            197,
+            25,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "会话",
+          "bounds": [
+            812,
+            237,
+            336,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "会话数",
+          "bounds": [
+            824,
+            270,
+            37,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "4",
+          "bounds": [
+            1130,
+            270,
+            8,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "当前会话",
+          "bounds": [
+            824,
+            300,
+            49,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "web-mxg7rbgw",
+          "bounds": [
+            1039,
+            297,
+            99,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "运行状态",
+          "bounds": [
+            824,
+            330,
+            49,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "已完成",
+          "bounds": [
+            1098,
+            330,
+            40,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "工具轨迹默认折叠;证据缺失显示\"无数据\",不假填 0。",
+          "bounds": [
+            812,
+            370,
+            336,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toast",
+      "items": []
+    }
+  ]
+}

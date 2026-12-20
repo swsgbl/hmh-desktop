@@ -1,0 +1,45 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "menu-workspace",
+      "items": [
+        {
+          "role": "text",
+          "name": "选择工作区",
+          "bounds": [
+            157,
+            55,
+            55,
+            14
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "demo-workspace C:\\demo",
+          "bounds": [
+            149,
+            72,
+            254,
+            22
+          ]
+        },
+        {
+          "role": "menuitem",
+          "name": "添加工作区…",
+          "bounds": [
+            149,
+            105,
+            254,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

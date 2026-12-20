@@ -1,0 +1,250 @@
+{
+  "platform": "windows",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "regions": [
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "General",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Appearance",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Kernel",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Approval",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Model Providers",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "About",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-providers",
+      "items": [
+        {
+          "role": "text",
+          "name": "Providers (runtime config.json; keys show last 4 chars only)",
+          "bounds": [
+            298,
+            102,
+            371,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "demo",
+          "bounds": [
+            306,
+            134,
+            35,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-m",
+          "bounds": [
+            351,
+            134,
+            43,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "key ····1234",
+          "bounds": [
+            785,
+            134,
+            69,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "demo-vision",
+          "bounds": [
+            306,
+            162,
+            78,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-m-vision",
+          "bounds": [
+            394,
+            162,
+            85,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "key ····5678",
+          "bounds": [
+            784,
+            162,
+            70,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Save Provider",
+          "bounds": [
+            298,
+            202,
+            86,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Provider name",
+          "bounds": [
+            306,
+            242,
+            88,
+            16
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "Provider name",
+          "bounds": [
+            418,
+            236,
+            436,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Base URL",
+          "bounds": [
+            306,
+            278,
+            58,
+            16
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "Base URL",
+          "bounds": [
+            418,
+            272,
+            436,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Model",
+          "bounds": [
+            306,
+            314,
+            38,
+            16
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "Model",
+          "bounds": [
+            418,
+            308,
+            436,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "API Key",
+          "bounds": [
+            306,
+            350,
+            47,
+            16
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "API Key",
+          "bounds": [
+            418,
+            344,
+            436,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Save Provider",
+          "bounds": [
+            745,
+            388,
+            97,
+            22
+          ]
+        }
+      ]
+    }
+  ]
+}

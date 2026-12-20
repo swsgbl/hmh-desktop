@@ -16,6 +16,10 @@ export interface ToolItem {
   argsPreview: string;
   status: ToolStatus;
   resultPreview: string;
+  /** 开卡时刻(epoch ms); 0 = 无数据 */
+  startedAtMs: number;
+  /** 耗时 ms; -1 = 未知(running 或无时钟) */
+  durationMs: number;
 }
 export interface TurnSumItem {
   kind: 'turnSum';
@@ -72,27 +76,31 @@ export function initialTurnItems(): TurnItemsState {
 
 export interface ToolEv { name: string; args?: unknown }
 export interface ToolResultEv { name: string; isError?: boolean; preview?: string }
+/** 可注入时钟(单测用); 缺省 Date.now */
+export interface ClockEv { nowMs?: number }
 export interface FinalEv { turns?: number; toolUses?: number; usage?: { totalTokens?: number } | null }
 
-export function onTool(s: TurnItemsState, ev: ToolEv): TurnItemsState {
+export function onTool(s: TurnItemsState, ev: ToolEv, clock: ClockEv = {}): TurnItemsState {
   const name = ev.name ?? '';
+  const now = clock.nowMs ?? Date.now();
   // 同名并发:聚合到既有 running 卡(蓝本按 run 聚合)。
   if (s.openTool.has(name)) return s;
   const item: ToolItem = {
     kind: 'tool', name, argsPreview: previewArgs(ev.args),
-    status: 'running', resultPreview: '',
+    status: 'running', resultPreview: '', startedAtMs: now, durationMs: -1,
   };
   return { items: [...s.items, item], openTool: new Map(s.openTool).set(name, s.items.length) };
 }
 
-export function onToolResult(s: TurnItemsState, ev: ToolResultEv): TurnItemsState {
+export function onToolResult(s: TurnItemsState, ev: ToolResultEv, clock: ClockEv = {}): TurnItemsState {
   const name = ev.name ?? '';
+  const now = clock.nowMs ?? Date.now();
   const idx = s.openTool.get(name);
   if (idx === undefined) {
     // 迟到的 result(无 running 卡):补一张终态卡。
     const item: ToolItem = {
       kind: 'tool', name, argsPreview: '', status: ev.isError === true ? 'error' : 'ok',
-      resultPreview: (ev.preview ?? '').slice(0, 200),
+      resultPreview: (ev.preview ?? '').slice(0, 200), startedAtMs: 0, durationMs: -1,
     };
     return { items: [...s.items, item], openTool: s.openTool };
   }
@@ -103,6 +111,7 @@ export function onToolResult(s: TurnItemsState, ev: ToolResultEv): TurnItemsStat
       ...old,
       status: ev.isError === true ? 'error' : 'ok',
       resultPreview: (ev.preview ?? '').slice(0, 200),
+      durationMs: old.startedAtMs > 0 ? Math.max(0, now - old.startedAtMs) : -1,
     };
   }
   const openTool = new Map(s.openTool);
@@ -137,6 +146,16 @@ export function onRunStart(s: TurnItemsState): TurnItemsState {
   return initialTurnItems();
 }
 
-export function turnSumText(t: { turns: number; toolUses: number; tokens: number | null }): string {
-  return `${t.turns} 回合 · ${t.toolUses} 次工具${t.tokens !== null && t.tokens > 0 ? ` · ${t.tokens} tokens` : ''}`;
+/** 耗时格式化(工具折叠行右端): <1s → "320ms", 否则 "1.4s"/"12s"; 未知(-1) → '' */
+export function durationText(durationMs: number): string {
+  if (durationMs < 0) return '';
+  if (durationMs < 1000) return Math.round(durationMs) + 'ms';
+  return (durationMs / 1000).toFixed(durationMs < 10000 ? 1 : 0) + 's';
+}
+
+export function turnSumText(t: { turns: number; toolUses: number; tokens: number | null }, sumTpl = '{t} 回合 · {c} 次工具', sumTokTpl = '{t} 回合 · {c} 次工具 · {k} tokens'): string {
+  if (t.tokens !== null && t.tokens > 0) {
+    return sumTokTpl.replace('{t}', String(t.turns)).replace('{c}', String(t.toolUses)).replace('{k}', String(t.tokens));
+  }
+  return sumTpl.replace('{t}', String(t.turns)).replace('{c}', String(t.toolUses));
 }

@@ -1,0 +1,578 @@
+{
+  "platform": "ohos",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "rootBounds": [
+    106,
+    58
+  ],
+  "regions": [
+    {
+      "id": "toolbar",
+      "items": [
+        {
+          "role": "button",
+          "name": "Collapse sidebar",
+          "bounds": [
+            8,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "New session",
+          "bounds": [
+            52,
+            12,
+            113,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Pick workspace",
+          "bounds": [
+            165,
+            12,
+            22,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "新会话",
+          "bounds": [
+            195,
+            19,
+            37,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Session actions",
+          "bounds": [
+            236,
+            16,
+            20,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Demo mode",
+          "bounds": [
+            260,
+            15,
+            85,
+            22
+          ]
+        },
+        {
+          "role": "img",
+          "name": "Connected",
+          "bounds": [
+            896,
+            22,
+            8,
+            8
+          ]
+        },
+        {
+          "role": "button",
+          "name": "fake-m",
+          "bounds": [
+            914,
+            12,
+            92,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Collapse context",
+          "bounds": [
+            1018,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Settings",
+          "bounds": [
+            1066,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "More",
+          "bounds": [
+            1114,
+            8,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "items": [
+        {
+          "role": "textbox",
+          "name": "Search sessions…",
+          "bounds": [
+            9,
+            60,
+            208,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Filter sessions by status",
+          "bounds": [
+            224,
+            60,
+            32,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-workspace",
+          "bounds": [
+            8,
+            94,
+            248,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo 3 sessions",
+          "bounds": [
+            6,
+            130,
+            252,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示: 读取 README 2026-12-04 10:20",
+          "bounds": [
+            16,
+            154,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新会话 2026-12-04 00:18",
+          "bounds": [
+            16,
+            182,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示: 整理笔记 2026-12-03 16:45",
+          "bounds": [
+            16,
+            210,
+            190,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stream",
+      "items": [
+        {
+          "role": "text",
+          "name": "给代码块加一个拷贝按钮",
+          "bounds": [
+            582,
+            72,
+            194,
+            38
+          ]
+        },
+        {
+          "role": "button",
+          "name": "read_file 1ms",
+          "bounds": [
+            288,
+            122,
+            174,
+            30
+          ]
+        },
+        {
+          "role": "text",
+          "name": "改动已完成,小结如下:",
+          "bounds": [
+            288,
+            164,
+            488,
+            24
+          ]
+        },
+        {
+          "role": "heading",
+          "name": "说明",
+          "bounds": [
+            288,
+            200,
+            488,
+            22
+          ]
+        },
+        {
+          "role": "text",
+          "name": "新增 parseBlocks 解析器",
+          "bounds": [
+            310,
+            228,
+            466,
+            24
+          ]
+        },
+        {
+          "role": "text",
+          "name": "代码块带拷贝按钮",
+          "bounds": [
+            310,
+            264,
+            466,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Copy code",
+          "bounds": [
+            746,
+            302,
+            24,
+            24
+          ]
+        },
+        {
+          "role": "text",
+          "name": "export const answer = 42;",
+          "bounds": [
+            300,
+            306,
+            464,
+            18
+          ]
+        },
+        {
+          "role": "text",
+          "name": "1 turns · 1 tool calls",
+          "bounds": [
+            288,
+            354,
+            488,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "id": "composer",
+      "items": [
+        {
+          "role": "button",
+          "name": "Add attachment",
+          "bounds": [
+            291,
+            621,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "Task input",
+          "bounds": [
+            327,
+            599,
+            410,
+            58
+          ]
+        },
+        {
+          "role": "button",
+          "name": "Send",
+          "bounds": [
+            745,
+            621,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter to send · Shift+Enter for a new line",
+          "bounds": [
+            280,
+            676,
+            504,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "Overview",
+          "bounds": [
+            808,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Files",
+          "bounds": [
+            844,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Changes",
+          "bounds": [
+            880,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Evidence",
+          "bounds": [
+            916,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Logs",
+          "bounds": [
+            952,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Remote",
+          "bounds": [
+            988,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "Repos",
+          "bounds": [
+            1024,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-overview",
+      "items": [
+        {
+          "role": "text",
+          "name": "Runtime",
+          "bounds": [
+            812,
+            104,
+            336,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Host state",
+          "bounds": [
+            824,
+            137,
+            57,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Connected",
+          "bounds": [
+            1073,
+            137,
+            65,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Runtime version",
+          "bounds": [
+            824,
+            167,
+            89,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-0.0.0",
+          "bounds": [
+            1078,
+            167,
+            60,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Mode",
+          "bounds": [
+            824,
+            197,
+            32,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake",
+          "bounds": [
+            1113,
+            197,
+            25,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Session",
+          "bounds": [
+            812,
+            237,
+            336,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Sessions",
+          "bounds": [
+            824,
+            270,
+            48,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "3",
+          "bounds": [
+            1130,
+            270,
+            8,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Current session",
+          "bounds": [
+            824,
+            300,
+            85,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-out",
+          "bounds": [
+            1068,
+            297,
+            70,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Run state",
+          "bounds": [
+            824,
+            330,
+            53,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Completed",
+          "bounds": [
+            1072,
+            330,
+            66,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Tool traces are collapsed by default; missing evidence shows \"No data\", never a fake 0.",
+          "bounds": [
+            812,
+            370,
+            336,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toast",
+      "items": []
+    }
+  ]
+}

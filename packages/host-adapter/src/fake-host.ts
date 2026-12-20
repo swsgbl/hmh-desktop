@@ -15,17 +15,31 @@
  *    approval.required(等 /api/approve)→ run.completed;
  *  - POST /api/approve {granted, sessionId};
  *  - POST /api/interrupt {sessionId};
- *  - GET /api/sessions。
+ *  - GET /api/sessions;POST /api/sessions/:id/rename {title}。
  *
  * 测试钩子:FAKE_HOST_DIE_AFTER_MS / FAKE_HOST_DIE_AT_BOOT /
  * FAKE_HOST_EXPECT_TOKEN / FAKE_HOST_TASK_DELAY_MS / FAKE_HOST_TASK_FAIL=1
  * (任务以 run.failed 结束,构造错误恢复场景)。
+ *
+ * 可编排的任务场景(WFB1,"发消息之后"的界面反馈;时间线在 fake-scenarios.ts):
+ *  - POST /api/fake/scenario {name:'slow'|'reasoning'|'rate-limited'|'queued', ...时间参数}
+ *    设定下一条任务怎么走(keep:true 则一直沿用):慢模型(8 秒后才出第一片)/ 先思考(reasoning 增量)
+ *    再答 / 被限流(两条 run.failed:主错误 + 内部警告)/ 排队(答复 queued:true,稍后才开始);
+ *  - 流块与内核同形:SSE `event: delta` + `{sessionId, k:'text'|'reasoning', chunk}`;
+ *  - GET /api/fake/stats 的 scenarios 记下每条任务用的场景名(没走场景的记 'default')。
+ *
+ * 模型服务状态与 hmharness 内核同形:GET /api/state 的 model = chat 路由选中的模型,路由没落在任何
+ * Provider 上时是空串;POST /api/providers 保存 Provider 不设路由(所以全新环境里"只有一个 Provider"
+ * 与"没有可用模型"同时成立),保存时按内核 saveProvider 的规矩拒收:三样缺一、名称不合规矩(invalid provider name)、
+ * 地址不以 http:// 或 https:// 开头,都是 400。HTTP 测试钩子:POST /api/fake/reset {providers:'none'|'default'}
+ * (构造全新环境 / 恢复默认)与 GET /api/fake/stats(收到的任务数、/api/model 的调用记录)。
  */
 import { createServer, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { realpathSync } from 'node:fs';
-import { EVENT_SCHEMA_VERSION, desktopError, type EventEnvelope, type EventKind } from '@hmh-desktop/contracts';
+import { EVENT_SCHEMA_VERSION, PROVIDER_NAME_PATTERN, desktopError, type EventEnvelope, type EventKind } from '@hmh-desktop/contracts';
+import { parseScenario, playScenario, type FakeScenario } from './fake-scenarios.ts';
 
 export interface FakeHostHandle {
   port: number;
@@ -35,6 +49,7 @@ export interface FakeHostHandle {
 
 interface FakeSession {
   id: string;
+  title: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -68,11 +83,17 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
       { id: 'ws-demo', name: 'demo-workspace', path: 'C:\\demo' },
     ],
   };
-  const fakeProviders = new Map<string, { baseUrl: string; model: string; apiKey: string }>([
+  const defaultProviders = (): Array<[string, { baseUrl: string; model: string; apiKey: string }]> => [
     ['demo', { baseUrl: 'http://127.0.0.1:9/v1', model: 'fake-m', apiKey: 'sk-demo-1234' }],
     ['demo-vision', { baseUrl: 'http://127.0.0.1:9/v1', model: 'fake-m-vision', apiKey: 'sk-demo-5678' }],
-  ]);
+  ];
+  const fakeProviders = new Map<string, { baseUrl: string; model: string; apiKey: string }>(defaultProviders());
   let fakeChatProvider = 'demo';
+  // 观测量(供 /api/fake/stats):收到的任务数、/api/model 的每次调用(含被拒的)
+  const fakeStats = { tasks: 0, modelCalls: [] as string[], scenarios: [] as string[] };
+  // 可编排场景:下一条(keep 时之后每一条)任务的时间线;场景排的定时器在 close() 时清掉
+  let scenario: FakeScenario | null = null;
+  const scenarioTimers = new Set<NodeJS.Timeout>();
 
   const emit = (sessionId: string, runId: string, kind: EventKind, payload: Record<string, unknown>): number => {
     const key = `${sessionId}\0${runId}`;
@@ -97,10 +118,23 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
     return seq;
   };
 
+  /** 流块(与内核 desktop 模式同形):`event: delta` + {sessionId, k, chunk};高频帧不进重放环。 */
+  const delta = (sessionId: string, k: 'text' | 'reasoning', chunk: string): void => {
+    for (const c of sseClients) c.write(`event: delta\ndata: ${JSON.stringify({ sessionId, k, chunk })}\n\n`);
+  };
+  const scenarioPort = {
+    emit: (sessionId: string, runId: string, kind: EventKind, payload: Record<string, unknown>): number => emit(sessionId, runId, kind, payload),
+    delta,
+    wait: (fn: () => void, ms: number): void => {
+      const t = setTimeout(() => { scenarioTimers.delete(t); fn(); }, ms);
+      scenarioTimers.add(t);
+    },
+  };
+
   const touch = (sessionId: string): FakeSession => {
     let s = sessions.get(sessionId);
     if (s === undefined) {
-      s = { id: sessionId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      s = { id: sessionId, title: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       sessions.set(sessionId, s);
     }
     s.updatedAt = new Date().toISOString();
@@ -161,6 +195,9 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
           approvalId,
           resolve: (granted) => {
             pending = null;
+            // 与内核同形:结果只以原始帧 event: approvalDone 广播(不发信封、不带 approvalId)
+            const done = { name: 'write_file', args: { path: 'out.txt', content: 'hi' }, granted, sessionId };
+            for (const c of sseClients) c.write(`event: approvalDone\ndata: ${JSON.stringify(done)}\n\n`);
             if (granted) {
               emit(sessionId, runId, 'tool.started', { name: 'write_file', argsPreview: '{"path":"out.txt"}' });
               wait(() => emit(sessionId, runId, 'tool.completed', { name: 'write_file', isError: false, outputPreview: 'wrote 2 bytes' }));
@@ -214,7 +251,8 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
       // providersDetail:与 hmharness 同形——key 只出 hasKey/末四位,永不明文
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
-        daemonVersion: 'fake-0.0.0', desktop: true, model: fakeProviders.get(fakeChatProvider)?.model ?? 'fake-model',
+        // 与内核同形:model 取 chat 路由选中的 Provider;路由没落在任何 Provider 上 = 空串
+        daemonVersion: 'fake-0.0.0', desktop: true, model: fakeProviders.get(fakeChatProvider)?.model ?? '',
         chatProvider: fakeChatProvider, locale: 'zh',
         busySessions: [...sessions.keys()].slice(0, 2),
         approvalPending: pending !== null,
@@ -248,6 +286,7 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
       void (async () => {
         const body = JSON.parse((await readBody()) || '{}') as { name?: unknown };
         const name = typeof body.name === 'string' ? body.name.trim() : '';
+        fakeStats.modelCalls.push(name);
         if (!fakeProviders.has(name)) {
           res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', 'provider not found', { retryable: false })));
@@ -280,13 +319,31 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
             res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', 'text required', { retryable: false })));
             return;
           }
+          fakeStats.tasks += 1;
           // 与 hmharness 同语义:合法附件以 [referenced files] 前缀并入任务文本;
           // 图片以 [images] 前缀标注张数(vision 描述链在真实 runtime 里发生)
           const composed = attachments.length > 0
             ? `[referenced files]\n${attachments.map((a) => `- ${a.split(/[\\/]/).pop()}`).join('\n')}\n\n${text}`
             : text;
           const withImages = images.length > 0 ? `[images: ${images.length}]\n${composed}` : composed;
-          const runId = runTask(sessionId, withImages, mode);
+          // 可编排场景(WFB1):只管这一条任务(keep 除非);排队场景先答复 queued:true,run.started 等轮到它才发
+          const sc = scenario;
+          if (sc !== null && sc.keep !== true) scenario = null;
+          fakeStats.scenarios.push(sc?.name ?? 'default');
+          if (sc?.name === 'queued') {
+            touch(sessionId);
+            playScenario(sc, scenarioPort, { sessionId, runId: `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, text: withImages, mode });
+            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true, queued: true, images: images.length }));
+            return;
+          }
+          let runId = '';
+          if (sc === null) runId = runTask(sessionId, withImages, mode);
+          else {
+            runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+            touch(sessionId);
+            playScenario(sc, scenarioPort, { sessionId, runId, text: withImages, mode });
+          }
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ ok: true, runId, images: images.length }));
         } catch (err) {
@@ -310,6 +367,24 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
         p.resolve(body.granted === true);
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: true, granted: body.granted === true }));
+      })();
+      return;
+    }
+    if (req.method === 'POST' && url.pathname.startsWith('/api/sessions/') && url.pathname.endsWith('/rename')) {
+      // 重命名(与 hmharness 同形:标题截到 120 字符、不去空白;runtime 里还没有的会话 404)
+      void (async () => {
+        const rid = decodeURIComponent(url.pathname.slice('/api/sessions/'.length, -'/rename'.length)).replace(/[^a-zA-Z0-9_:.@-]/g, '');
+        const body = JSON.parse((await readBody()) || '{}') as { title?: unknown };
+        const title = String(body.title ?? '').slice(0, 120);
+        const bad = (status: number, msg: string): void => {
+          res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', msg, { retryable: false })));
+        };
+        if (!sessions.has(rid)) { bad(404, 'session not found'); return; }
+        if (title === '') { bad(400, 'title required'); return; }
+        sessions.set(rid, { ...(sessions.get(rid) as FakeSession), title });
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, title }));
       })();
       return;
     }
@@ -351,7 +426,7 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
     }
     if (req.method === 'GET' && url.pathname === '/api/sessions') {
       const list = [...sessions.values()].map((s) => ({
-        id: s.id, title: '', task: '', outcome: 'ok', turns: 1, toolUses: 1,
+        id: s.id, title: s.title, task: '', outcome: 'ok', turns: 1, toolUses: 1,
         time: s.updatedAt, cwd: 'C:\\demo', branch: '', createdAt: s.createdAt, updatedAt: s.updatedAt,
       }));
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
@@ -496,9 +571,21 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
         const name = typeof body.name === 'string' ? body.name.trim() : '';
         const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
         const model = typeof body.model === 'string' ? body.model.trim() : '';
-        if (name === '' || baseUrl === '' || model === '') {
+        const reject = (msg: string): void => {
           res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', 'name, baseUrl and model are required', { retryable: false })));
+          res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', msg, { retryable: false })));
+        };
+        if (name === '' || baseUrl === '' || model === '') {
+          reject('name, baseUrl and model are required');
+          return;
+        }
+        // 与内核 saveProvider 同序(packages/kernel/src/config.ts:261-262):先名称规矩,再地址的协议;被拒的一行都不写进去
+        if (!PROVIDER_NAME_PATTERN.test(name)) {
+          reject('invalid provider name');
+          return;
+        }
+        if (!/^https?:\/\//.test(baseUrl)) {
+          reject('baseUrl must start with http:// or https://');
           return;
         }
         fakeProviders.set(name, { baseUrl, model, apiKey: typeof body.apiKey === 'string' ? body.apiKey : '' });
@@ -530,6 +617,50 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
         worldModel: { version: 4, beliefs: 9, trusted: 5, brier: 0.31 },
         calibration: { predictions: 46, reliability: 0.72 },
       }));
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/fake/reset') {
+      // 测试钩子:构造全新环境(没有任何 Provider、没有 chat 路由)或恢复默认的两个 Provider;计数归零
+      void (async () => {
+        const body = JSON.parse((await readBody()) || '{}') as { providers?: unknown };
+        fakeProviders.clear();
+        if (body.providers === 'none') fakeChatProvider = '';
+        else {
+          for (const [name, p] of defaultProviders()) fakeProviders.set(name, p);
+          fakeChatProvider = 'demo';
+        }
+        fakeStats.tasks = 0;
+        fakeStats.modelCalls = [];
+        fakeStats.scenarios = [];
+        scenario = null;
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, model: fakeProviders.get(fakeChatProvider)?.model ?? '', chatProvider: fakeChatProvider }));
+      })();
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/fake/stats') {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ...fakeStats, modelCalls: [...fakeStats.modelCalls], scenarios: [...fakeStats.scenarios] }));
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/fake/scenario') {
+      // 测试钩子:设定下一条任务怎么走(慢模型 / 先思考再答 / 被限流 / 排队);时间线在 fake-scenarios.ts
+      void (async () => {
+        try {
+          const parsed = parseScenario(JSON.parse((await readBody()) || '{}') as unknown);
+          if ('error' in parsed) {
+            res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', parsed.error, { retryable: false })));
+            return;
+          }
+          scenario = parsed.scenario;
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, scenario }));
+        } catch (err) {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', String(err).slice(0, 120), { retryable: false })));
+        }
+      })();
       return;
     }
     if (req.method === 'POST' && url.pathname === '/api/fake/emit') {
@@ -576,6 +707,8 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
         try { c.end(); c.destroy(); } catch { /* already gone */ }
       }
       sseClients.clear();
+      for (const t of scenarioTimers) clearTimeout(t);
+      scenarioTimers.clear();
       server.close(() => resolve());
       setTimeout(() => resolve(), 1_000).unref();
     });

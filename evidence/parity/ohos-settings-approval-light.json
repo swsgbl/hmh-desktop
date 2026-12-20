@@ -1,0 +1,678 @@
+{
+  "platform": "ohos",
+  "theme": "light",
+  "viewport": {
+    "w": 1160,
+    "h": 696
+  },
+  "rootBounds": [
+    106,
+    58
+  ],
+  "regions": [
+    {
+      "id": "toolbar",
+      "items": [
+        {
+          "role": "button",
+          "name": "收起侧栏",
+          "bounds": [
+            8,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新建会话",
+          "bounds": [
+            52,
+            12,
+            91,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "选择工作区",
+          "bounds": [
+            143,
+            12,
+            22,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "演示: 读取 README",
+          "bounds": [
+            173,
+            19,
+            107,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "会话操作",
+          "bounds": [
+            284,
+            16,
+            20,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示模式",
+          "bounds": [
+            308,
+            15,
+            67,
+            22
+          ]
+        },
+        {
+          "role": "img",
+          "name": "已连接",
+          "bounds": [
+            896,
+            22,
+            8,
+            8
+          ]
+        },
+        {
+          "role": "button",
+          "name": "fake-m",
+          "bounds": [
+            914,
+            12,
+            92,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "收起上下文",
+          "bounds": [
+            1018,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "设置",
+          "bounds": [
+            1066,
+            8,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "更多",
+          "bounds": [
+            1114,
+            8,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "items": [
+        {
+          "role": "textbox",
+          "name": "搜索会话…",
+          "bounds": [
+            9,
+            60,
+            208,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "按状态过滤会话",
+          "bounds": [
+            224,
+            60,
+            32,
+            26
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-workspace",
+          "bounds": [
+            8,
+            94,
+            248,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo 3 个会话",
+          "bounds": [
+            6,
+            130,
+            252,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示: 读取 README 2026-12-04 10:20",
+          "bounds": [
+            16,
+            154,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "新会话 2026-12-04 00:18",
+          "bounds": [
+            16,
+            182,
+            190,
+            28
+          ]
+        },
+        {
+          "role": "button",
+          "name": "演示: 整理笔记 2026-12-03 16:45",
+          "bounds": [
+            16,
+            210,
+            190,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stream",
+      "items": [
+        {
+          "role": "text",
+          "name": "之前的任务(fake 预览)",
+          "bounds": [
+            599,
+            72,
+            177,
+            38
+          ]
+        },
+        {
+          "role": "text",
+          "name": "这是历史会话的回复预览(fake)。",
+          "bounds": [
+            288,
+            122,
+            488,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "id": "composer",
+      "items": [
+        {
+          "role": "button",
+          "name": "添加附件",
+          "bounds": [
+            291,
+            621,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "textbox",
+          "name": "任务输入",
+          "bounds": [
+            327,
+            613,
+            410,
+            44
+          ]
+        },
+        {
+          "role": "button",
+          "name": "发送",
+          "bounds": [
+            745,
+            621,
+            28,
+            28
+          ]
+        },
+        {
+          "role": "text",
+          "name": "Enter 发送 · Shift+Enter 换行",
+          "bounds": [
+            280,
+            676,
+            504,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "总览",
+          "bounds": [
+            808,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "文件",
+          "bounds": [
+            844,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "变更",
+          "bounds": [
+            880,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "证据",
+          "bounds": [
+            916,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "日志",
+          "bounds": [
+            952,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "远程",
+          "bounds": [
+            988,
+            54,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "仓库",
+          "bounds": [
+            1024,
+            54,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspector-overview",
+      "items": [
+        {
+          "role": "text",
+          "name": "运行时",
+          "bounds": [
+            812,
+            104,
+            336,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "host 状态",
+          "bounds": [
+            824,
+            137,
+            52,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "已连接",
+          "bounds": [
+            1098,
+            137,
+            40,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "runtime 版本",
+          "bounds": [
+            824,
+            167,
+            70,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake-0.0.0",
+          "bounds": [
+            1078,
+            167,
+            60,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "模式",
+          "bounds": [
+            824,
+            197,
+            25,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "fake",
+          "bounds": [
+            1113,
+            197,
+            25,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "会话",
+          "bounds": [
+            812,
+            237,
+            336,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "会话数",
+          "bounds": [
+            824,
+            270,
+            37,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "3",
+          "bounds": [
+            1130,
+            270,
+            8,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "当前会话",
+          "bounds": [
+            824,
+            300,
+            49,
+            14
+          ]
+        },
+        {
+          "role": "button",
+          "name": "demo-hello",
+          "bounds": [
+            1053,
+            297,
+            85,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "运行状态",
+          "bounds": [
+            824,
+            330,
+            49,
+            14
+          ]
+        },
+        {
+          "role": "text",
+          "name": "空闲",
+          "bounds": [
+            1111,
+            330,
+            27,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "工具轨迹默认折叠;证据缺失显示\"无数据\",不假填 0。",
+          "bounds": [
+            812,
+            370,
+            336,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-tabs",
+      "items": [
+        {
+          "role": "tab",
+          "name": "通用",
+          "bounds": [
+            288,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "外观",
+          "bounds": [
+            324,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "内核",
+          "bounds": [
+            360,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "审批",
+          "bounds": [
+            396,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "模型服务",
+          "bounds": [
+            432,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "tab",
+          "name": "关于",
+          "bounds": [
+            468,
+            43,
+            36,
+            36
+          ]
+        },
+        {
+          "role": "button",
+          "name": "关闭设置",
+          "bounds": [
+            834,
+            43,
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-approval",
+      "items": [
+        {
+          "role": "text",
+          "name": "审批模式",
+          "bounds": [
+            298,
+            101,
+            53,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "审批模式",
+          "bounds": [
+            306,
+            137,
+            329,
+            16
+          ]
+        },
+        {
+          "role": "group",
+          "name": "审批模式",
+          "bounds": [
+            647,
+            133,
+            207,
+            24
+          ]
+        },
+        {
+          "role": "button",
+          "name": "ask(默认,安全)",
+          "bounds": [
+            649,
+            135,
+            99,
+            20
+          ]
+        },
+        {
+          "role": "button",
+          "name": "auto(自动批准)",
+          "bounds": [
+            750,
+            135,
+            102,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "自动批准",
+          "bounds": [
+            306,
+            173,
+            481,
+            16
+          ]
+        },
+        {
+          "role": "text",
+          "name": "已关闭",
+          "bounds": [
+            817,
+            174,
+            37,
+            15
+          ]
+        },
+        {
+          "role": "text",
+          "name": "auto 即时生效并持久;破坏性操作仍受 runtime 审批门约束。",
+          "bounds": [
+            298,
+            217,
+            564,
+            20
+          ]
+        },
+        {
+          "role": "text",
+          "name": "运行时(写入 hmharness config)",
+          "bounds": [
+            298,
+            251,
+            564,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toast",
+      "items": []
+    }
+  ]
+}
