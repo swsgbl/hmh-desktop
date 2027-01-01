@@ -45,7 +45,8 @@ export function placeFloating(anchor: Box, width: number, height: number, side: 
   };
 }
 
-/** 测量自身尺寸后定位;首帧(layout effect,绘制前)即就位,不闪。窗口缩放时重算。 */
+/** 测量自身尺寸后定位;首帧(layout effect,绘制前)即就位,不闪。窗口缩放时重算;内容变了、尺寸跟着变时也重算
+ *  (工作区菜单打开时会重拉一次列表,换进来的名字可能长得多 —— 只在挂载时量一次的话,长出来的那截会伸出窗口)。 */
 export function useFloatingPosition(ref: RefObject<HTMLElement | null>, anchor: Box | null, side: Side): Placed | null {
   const [placed, setPlaced] = useState<Placed | null>(null);
   useLayoutEffect(() => {
@@ -53,8 +54,13 @@ export function useFloatingPosition(ref: RefObject<HTMLElement | null>, anchor: 
     if (anchor === null || el === null) return;
     const measure = (): void => setPlaced(placeFloating(anchor, el.offsetWidth, el.offsetHeight, side, { width: window.innerWidth, height: window.innerHeight }));
     measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [ref, anchor, side.align, side.side, side.offset]);
   return placed;
 }

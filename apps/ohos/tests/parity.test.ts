@@ -38,7 +38,7 @@ function sampleDump() {
         ]),
         N('Column', B(900, 142, 366, 554), { id: 'p-inspector-overview' }, [
           N('Text', B(914, 156, 60, 14), { text: '运行时' }),
-          N('Text', B(914, 180, 80, 14), { text: 'host 状态' }),
+          N('Text', B(914, 180, 80, 14), { text: '主机状态' }),
           N('Text', B(914, 200, 80, 14), { text: '   ' }),            // 空白文字:不输出
           N('Toggle', B(1100, 220, 40, 22), { id: 'x', clickable: true, text: '自动批准' }),
         ]),
@@ -87,7 +87,7 @@ test('parity-map: 每一种 role(Button / 图标 Row 查表 / Text / textbox=hin
   assert.deepEqual(tb.map((i) => i.role), ['button', 'button', 'button', 'text', 'img', 'button', 'button']);
   assert.deepEqual(tb.map((i) => i.name), ['收起侧栏', '新建会话', '会话操作', '新会话', '已连接', 'fake-m', '更多']);
   const ov = doc.regions.find((r) => r.id === 'inspector-overview')!.items;
-  assert.deepEqual(ov.map((i) => [i.role, i.name]), [['text', '运行时'], ['text', 'host 状态'], ['switch', '自动批准']]);
+  assert.deepEqual(ov.map((i) => [i.role, i.name]), [['text', '运行时'], ['text', '主机状态'], ['switch', '自动批准']]);
   const tabs = doc.regions.find((r) => r.id === 'inspector-tabs')!.items;
   assert.deepEqual(tabs.map((i) => [i.role, i.name]), [['tab', '总览'], ['tab', '文件']]);
   const comp = doc.regions.find((r) => r.id === 'composer')!.items;

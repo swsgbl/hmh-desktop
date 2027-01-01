@@ -1,10 +1,13 @@
 /**
- * 配置模型服务(LOC-F3m, 2026-12-13)—— Windows components/ProviderSetup.tsx(ui/apple-design @ 1d08821)的深开鸿 1:1:
- *   选服务商(chips)→(没有密钥就点链接去官网创建)→ 粘贴密钥 → 系统认出是哪一家、取回模型列表并默认选好 → 保存。
+ * 配置模型服务(LOC-F3m, 2026-12-13;OKEY5 2026-12-31 加「免费开始」)—— Windows components/ProviderSetup.tsx(ui/apple-design @ 1d08821、
+ * 1305a9f 那一棒)的深开鸿 1:1:
+ *   最上面「免费开始」:四张免费服务商卡片(智谱 GLM · 魔搭 · 硅基流动 · OpenRouter),点一张 = 选中它,卡片下面出现三步:
+ *   ①「去官网拿密钥」(系统浏览器)→ ②「回来把密钥粘贴到这里」+ 密钥框 → ③「保存」。粘贴后系统认出是哪一家、取回模型列表、默认选好免费的模型。
+ *   原来那一排服务商收进「其他服务商」折叠行(默认折叠;选中里面任意一家时自动展开)。「高级」照旧折叠。
  *   设置 › 模型服务与首启向导的配置页共用这一个组件;向导里用 compact(分组底 + 圆角 10), 保存钮在外面。
- *   复杂留给系统:接口地址取自预设、密钥对应哪家由系统识别、模型列表由系统拉取;用户只看到 chips、一个密钥框和一个保存。
+ *   复杂留给系统:接口地址取自预设、密钥对应哪家由系统识别、模型列表由系统拉取;用户只看到卡片、一个密钥框和一个保存。
  * 状态机在 model/ProviderPresets.ets(纯函数), 这里只派发事件、按计划发探测(net/ProviderHttp.ets);文案在 model/ProviderSetupText.ets;
- *   菜单定位与 chip 的颜色在 model/ProviderSetupView.ets。布局数字出自 Windows 的真实渲染(ui/apple-design, 2026-12-13 量)。
+ *   菜单定位与 chip / 卡片的颜色在 model/ProviderSetupView.ets。布局数字出自 Windows 的真实渲染(ui/apple-design, 2026-12-13 量)。
  * 与 Windows 写法不同的三处(平台所致, 行为不变):
  *   - 状态存在 AppStorage(Windows 在 App 组件里):设置面板关掉再打开, 填了一半的表单还在;
  *   - 模型下拉画在本页根层(Index.ets, 照输入区「+」菜单的先例):表单在设置页的滚动区 / 向导的卡片里, 画在自己身上会被裁;
@@ -19,7 +22,8 @@ import { TipAnchor, toRootOffset, tipHover, tipHide } from './Tooltip'
 import { WinEnv } from '../model/WinEnv'
 import { MK } from '../model/MenuKeys'
 import {
-  PROVIDER_PRESETS, ProviderPreset, ProviderId, initialState, keyPageFor, providerInputOf, providerNameAccepted, providerSetupReducer, presetOf, presetLabel,
+  PROVIDER_PRESETS, FREE_CARD_ORDER, ProviderPreset, ProviderId, PresetId, initialState, keyPageFor, providerInputOf, providerNameAccepted, providerSetupReducer,
+  presetOf, presetLabel, freePresets, isFreeModel,
   evPick, evKey, evBaseUrl, evName, evModel, evProbeDone, evProbeStart,
   ProviderSetupEvent, ProviderSetupState, ProbeResult, ProbeResultFor, ProbeRun, ProbeTarget
 } from '../model/ProviderPresets'
@@ -39,9 +43,14 @@ const RING_BUTTON: number = 3
 const RING_PLAIN: number = 2
 
 const CUSTOM_ID: ProviderId = 'custom'
-/** 界面上 chips 的顺序(「自定义」排在最后, 不是预设) */
-const CHIPS: ProviderId[] = PROVIDER_PRESETS.map((p: ProviderPreset): ProviderId => p.id)
-CHIPS.push(CUSTOM_ID)
+/** 「其他服务商」里 chips 的顺序(免费的四家不在里面;「自定义」排在最后, 不是预设) */
+const OTHER_CHIPS: ProviderId[] = PROVIDER_PRESETS.filter((p: ProviderPreset): boolean => FREE_CARD_ORDER.indexOf(p.id) < 0).map((p: ProviderPreset): ProviderId => p.id)
+OTHER_CHIPS.push(CUSTOM_ID)
+/** 父容器宽度小于它 = 免费卡片两列换行;否则一行四张(Windows 在 600 宽的设置面板里也是一行四张;取证机 2026-12-31:阈值 700 时面板里折成两列) */
+const FREE_ONE_ROW_MIN_W: number = 520
+/** 免费卡片的内边距与间距 */
+const FREE_CARD_PAD: number = 10
+const FREE_CARD_GAP: number = 8
 
 /** 表单的当前状态(存在 AppStorage 的这两个键里;设置面板关掉再打开, 填了一半的表单还在) */
 export function setupState(): ProviderSetupState {
@@ -53,6 +62,17 @@ export function setupState(): ProviderSetupState {
 export function dispatchSetup(e: ProviderSetupEvent): void {
   AppStorage.setOrCreate('providerSetupState', providerSetupReducer(setupState(), e))
   AppStorage.setOrCreate('providerSetupRev', (AppStorage.get<number>('providerSetupRev') ?? 0) + 1)
+}
+
+/** 表单第一次摆出来、里面什么都没选(OKEY5;Windows SetupWizard.tsx 的 freeDefaultGiven 那个 effect, 设置页「添加模型服务」入口同理):
+ *  默认选中第一张免费卡片(智谱 GLM, FREE_CARD_ORDER 的第一个), 三步直接就在眼前;已经选过的(填了一半又打开)不动。
+ *  与 Windows 的一处有意不同:这边不自动把焦点交给密钥框 —— 这个平台上程序化聚焦可能把软键盘带出来盖住表单下半截
+ *  (真机 2027-01-01 02:08 见过;时序相关, 时有时无)。用户点一下密钥框再粘贴:鼠标点不弹键盘(真机 02:09 验证), 触摸点按按系统规矩来。 */
+export function ensureDefaultPick(): void {
+  if (setupState().pickedId !== null) {
+    return
+  }
+  dispatchSetup(evPick(FREE_CARD_ORDER[0], 'free'))
 }
 
 /** 输入框的参数(单对象参数 → 参数变化触发 @Builder 重建, 同 SettingsPage.field) */
@@ -72,6 +92,41 @@ interface SetupFieldOpts {
 
 const NOOP: () => void = () => {}
 
+/** 三步里的一行(Windows .setup-step:顶对齐、间距 16;编号在标签列那一格 = 64 宽、靠右、body 字、中等字重、行高 28、次级文字色;
+ *  正文占满剩下的宽、纵向排、间距 4 → 与别的行的输入框左缘(80)对齐。内容用 @Builder 给; 写法照 components/GroupCell.ets 的 @BuilderParam) */
+@Component
+struct StepRow {
+  @BuilderParam content: () => void = this.empty
+  num: string = ''
+  @StorageProp('themeRev') themeRev: number = 0
+  private tc(v: string): string {
+    return this.themeRev >= 0 ? v : v
+  }
+
+  @Builder
+  empty() {
+  }
+
+  build() {
+    Row({ space: 16 }) {
+      Text(this.num)
+        .fontSize(Metrics.fontBody)
+        .fontWeight(FontWeight.Medium)
+        .lineHeight(Metrics.controlH)
+        .fontColor(this.tc(Th.c.label2))
+        .textAlign(TextAlign.End)
+        .width(64)
+      Column({ space: 4 }) {
+        this.content()
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
+}
+
 @Component
 export struct ProviderSetup {
   @Prop locale: string = 'zh'
@@ -88,13 +143,21 @@ export struct ProviderSetup {
   /** 「高级」开合记在「当时选的那一家」上:换一家 = 重新按默认来(自定义默认展开) */
   @State advPicked: string = ''
   @State advOpen: boolean = false
+  /** 「其他服务商」开合记在「当时选的那一家」上:换一家 = 重新按默认来(选中 chips 里的任意一家时默认展开) */
+  @State otherPicked: string = ''
+  @State otherOpen: boolean = false
   /** 哪个输入框 / 钮有焦点(聚焦描边与焦点环) */
   @State focused: string = ''
   /** 键盘挪过的 chip 才画焦点环(鼠标点的照 Windows 不画) */
   @State chipKb: boolean = false
   @State pressedChip: string = ''
   @State hoverChip: string = ''
+  @State hoverFree: string = ''
+  @State pressedFree: string = ''
+  /** 免费卡片此刻排得下一行四张吗(父容器宽度 ≥ 700);排不下 = 两列换行 */
+  @State freeOneRow: boolean = false
   @State hoverLink: boolean = false
+  @State hoverOther: boolean = false
   @State hoverModel: boolean = false
   @State pressedModel: boolean = false
   @State hoverSummary: boolean = false
@@ -112,6 +175,8 @@ export struct ProviderSetup {
   private cache: Map<string, ProbeResult> = new Map<string, ProbeResult>()
 
   aboutToAppear(): void {
+    // 什么都没选 = 第一次摆出来:默认选中第一张免费卡片(向导的配置页、设置页「添加模型服务」、一个服务商都没有 —— 三个入口同一个规矩)
+    ensureDefaultPick()
     this.st = setupState()
     this.wroteRev = AppStorage.get<number>('providerSetupRev') ?? 0
     this.followProbe()
@@ -162,8 +227,61 @@ export struct ProviderSetup {
     return this.advPicked === this.picked() ? this.advOpen : this.st.pickedId === CUSTOM_ID
   }
 
+  /** 选中的是免费卡片吗(pickedId 在 FREE_CARD_ORDER 里, 或来路就是 'free') */
+  private freePicked(): boolean {
+    const id = this.st.pickedId
+    if (id === null) {
+      return false
+    }
+    return this.st.pickedVia === 'free' || FREE_CARD_ORDER.indexOf(id as PresetId) >= 0
+  }
+
+  /** 「其他服务商」此刻开着吗:用户手动开合过(且没换人)听用户的;否则选中 chips 里任意一家(含自定义)就自动展开 */
+  private otherOpenNow(): boolean {
+    return this.otherPicked === this.picked() ? this.otherOpen : !this.freePicked() && this.st.pickedId !== null
+  }
+
+  private toggleOther(): void {
+    this.otherPicked = this.picked()
+    this.otherOpen = !this.otherOpenNow()
+  }
+
+  /** 状态行:认出来了且默认模型免费 → 「已识别:…」后接「 · 默认 某模型(免费)」;其余与现在相同 */
   private statusLine(): string {
-    return statusText(this.st.status, this.locale)
+    const preset = presetOf(this.st.pickedId)
+    const free = this.st.status.kind === 'ok' && isFreeModel(preset, this.st.model) ? this.st.model : ''
+    return statusText(this.st.status, this.locale, free)
+  }
+
+  /** 免费卡片上的一句话(随语言);这家没有免费的说法 = 空串(freePresets() 里不会有, 这里只是让类型收口) */
+  private freeNote(p: ProviderPreset): string {
+    if (p.free === null) {
+      return ''
+    }
+    return this.locale === 'en' ? p.free.freeNoteEn : p.free.freeNoteZh
+  }
+
+  /* ---- 免费卡片(OKEY5) ---- */
+
+  private freeCardId(id: PresetId): string {
+    return 'p-setup-free-' + id
+  }
+
+  /** 点一张免费卡片 = 选中它(来路 'free');焦点留在卡片上, 不抢 */
+  private pickFree(id: PresetId): void {
+    this.dispatch(evPick(id, 'free'))
+  }
+
+  /** 卡片上的按键:Enter / 空格 = 点一下 */
+  private freeCardKey(e: KeyEvent, id: PresetId): boolean {
+    if (e.type !== KeyType.Down) {
+      return false
+    }
+    if (e.keyCode === MK.ENTER || e.keyCode === MK.SPACE) {
+      this.pickFree(id)
+      return true
+    }
+    return false
   }
 
   /* ---- 状态:只派发事件 ---- */
@@ -319,8 +437,8 @@ export struct ProviderSetup {
     if (dir === 0) {
       return false
     }
-    const at = CHIPS.indexOf(id)
-    const next = CHIPS[(at + dir + CHIPS.length) % CHIPS.length]
+    const at = OTHER_CHIPS.indexOf(id)
+    const next = OTHER_CHIPS[(at + dir + OTHER_CHIPS.length) % OTHER_CHIPS.length]
     this.chipKb = true
     this.dispatch(evPick(next))
     this.focusChip(next)
@@ -466,6 +584,21 @@ export struct ProviderSetup {
       .onKeyEvent((e: KeyEvent): boolean => { return this.onInputKey(e) })
   }
 
+  /** 密钥框(Windows 的 keyInput:整个组件里只有这一个密码框, 没有显示明文的钮)。
+   *  免费三步的第 ② 步与「其他服务商」里渲染的都是这一个;外面套一层 Row 让它占满宽(写法同 fieldRow) */
+  @Builder
+  keyField() {
+    Row({ space: 0 }) {
+      this.field({
+        label: this.T('setupApiKey'), value: this.st.apiKey, placeholder: this.T('setupKeyPh'), key: 'pv-key', mask: true,
+        set: (v: string): void => { this.onKeyChange(v) },
+        blur: (): void => { this.probeNow() },
+        paste: (): void => { this.onKeyPaste() }
+      })
+    }
+    .width('100%')
+  }
+
   /** 一行(Windows .setup-row:标签 64 + 间距 16 + 输入框;垂直居中) */
   @Builder
   fieldRow(o: SetupFieldOpts) {
@@ -481,171 +614,439 @@ export struct ProviderSetup {
     .alignItems(VerticalAlign.Center)
   }
 
-  build() {
-    Column({ space: 10 }) {
-      // ---- 服务商(Windows .setup-row.setup-chips-row:标签 24 高、顶对齐;chips 换行, 间距 6) ----
-      Row({ space: 16 }) {
-        Text(this.T('setupProvider'))
+  /** 「免费开始」的一张卡片(Windows .free-card):服务商名 + 右上角「免费」徽标 + 一句话;
+   *  选中态用 chip 的同一套 ring / fill;可聚焦, Enter / 空格选中。 */
+  @Builder
+  freeCard(p: ProviderPreset) {
+    Column({ space: 6 }) {
+      // Windows .setup-free-name:服务商名(body 字、中等字重、不折行)+ 间距 4 +「免费」徽标
+      Row({ space: 4 }) {
+        Text(presetLabel(p, this.locale))
           .fontSize(Metrics.fontBody)
-          .lineHeight(Metrics.controlHSm)
-          .fontColor(this.tc(Th.c.label))
-          .width(64)
-        Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) } }) {
-          ForEach(CHIPS, (id: ProviderId) => {
-            // chip(Windows .setup-chip:胶囊 24 高 · 内边距 0 10 · 12/15):外层 1 像素 = 描边, 里层 padding 9 + 外层 1 = 10;
-            //   高度 = 里层 22 + 外层 2 = 24(取证机实测教训:外层曾写成 28, 整个 chips 容器比 Windows 高 8, 下面各行跟着低 8)
-            Row() {
-              Row() {
-                Text(this.chipLabel(id))
-                  .fontSize(Metrics.fontCallout)
-                  .lineHeight(Metrics.calloutLH)
-                  .fontWeight(this.st.pickedId === id ? FontWeight.Medium : FontWeight.Regular)
-                  .fontColor(this.tc(this.st.pickedId === id ? Th.c.accentText : Th.c.label))
-                  .maxLines(1)
-              }
-              .height(Metrics.controlHSm)
-              .padding({ left: 9, right: 9 })
-              .borderRadius(999)
-              .justifyContent(FlexAlign.Center)
-              .linearGradient(Th.solid(this.tc(chipFill(this.st.pickedId === id, this.hoverChip === id, Th.isDark, this.compact))))
-            }
-            .height(Metrics.controlHSm + 2)
-            .padding(1)
-            .borderRadius(999)
-            .linearGradient(Th.solid(this.tc(chipRing(this.st.pickedId === id, this.pressedChip === id, Th.isDark, this.compact))))
-            .focusable(this.st.pickedId === id)
-            // 焦点环(API 20 的 focusBox:margin / strokeWidth 是 LengthMetrics, strokeColor 是 ColorMetrics)
-            .focusBox({
-              margin: LengthMetrics.vp(RING_PLAIN),
-              strokeWidth: LengthMetrics.vp(this.chipKb && this.focused === 'pv-chip-' + id ? RING_PLAIN : 0),
-              strokeColor: ColorMetrics.resourceColor(this.tc(Th.c.accent))
-            })
-            .id('pv-chip-' + id)
-            .onHover((h: boolean) => { this.hoverChip = h ? id : '' })
-            .onTouch((e: TouchEvent) => {
-              if (e.type === TouchType.Down) {
-                this.pressedChip = id
-              } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
-                this.pressedChip = ''
-              }
-            })
-            .onFocus(() => { this.focused = 'pv-chip-' + id })
-            .onBlur(() => { if (this.focused === 'pv-chip-' + id) { this.focused = '' } })
-            .onClick(() => this.pickChip(id))
-            .onKeyEvent((e: KeyEvent): boolean => { return this.chipKey(e, id) })
-          }, (id: ProviderId) => id)
-        }
-        .layoutWeight(1)
-        // 结构导出用:Windows .setup-chips role="radiogroup" aria-labelledby=「服务商」(dump 不带 a11y role, 导出侧按这个 id 给 group)
-        .id('pr-group-pv-chips')
+          .lineHeight(Metrics.bodyLH)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.tc(this.st.pickedId === p.id ? Th.c.accentText : Th.c.label))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          // 这个平台的字比 Windows 的 Inter 宽:「OpenRouter」在 134 宽的卡片里放不下(取证机 2026-12-31 实测被截成「OpenRou…」);
+          // 放不下时字号收到最小 11, 不截断(只在放不下的那一张上生效, 其余照旧 13)
+          .minFontSize(Metrics.fontSubhead)
+          .maxFontSize(Metrics.fontBody)
+          .layoutWeight(1)
+        // 「免费」徽标(Windows .setup-free-badge:18 高 · 内边距 0 6 · 全圆角 · accent-fill 的底 + 强调色文字, 选中时底换成 bg-elevated;subheadline 11 字、中等字重)
+        Text(this.T('setupFreeBadge'))
+          .fontSize(Metrics.fontSubhead)
+          .lineHeight(Metrics.subheadLH)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.tc(Th.c.accentText))
+          .height(18)
+          .padding({ left: 6, right: 6 })
+          .borderRadius(999)
+          .linearGradient(Th.solid(this.tc(this.st.pickedId === p.id ? Th.c.bgElevated : Th.c.accentFill)))
       }
       .width('100%')
-      .alignItems(VerticalAlign.Top)
-
-      // ---- 取密钥的链接(只在选了预设时出现;Windows .setup-keypage:callout · 强调色文字 · 尾部图标 12 label-secondary) ----
-      if (this.pickedLabel() !== '') {
-        Row({ space: 4 }) {
-          Text(keyPageText(this.pickedLabel(), this.locale))
-            .fontSize(Metrics.fontCallout)
-            .lineHeight(Metrics.calloutLH)
-            .fontColor(this.tc(Th.c.accentText))
-            .decoration({ type: this.hoverLink ? TextDecorationType.Underline : TextDecorationType.None })
-          LucideIcon({ name: 'external-link', side: 12, color: this.tc(Th.c.label2) })
-        }
-        .padding({ top: 2, bottom: 2 })
-        .borderRadius(Metrics.radiusSm - 2)
-        .alignSelf(ItemAlign.Start)
-        .focusable(true)
-        // 焦点环(写法同 chips 那处:多行)
-        .focusBox({
-          margin: LengthMetrics.vp(RING_PLAIN),
-          strokeWidth: LengthMetrics.vp(this.focused === 'pv-key-page' ? RING_PLAIN : 0),
-          strokeColor: ColorMetrics.resourceColor(this.tc(Th.c.accent))
-        })
-        .id('pv-key-page')
-        .onHover((h: boolean) => { this.hoverLink = h })
-        .onFocus(() => { this.focused = 'pv-key-page' })
-        .onBlur(() => { if (this.focused === 'pv-key-page') { this.focused = '' } })
-        .onClick(() => this.openKeyPage())
+      .alignItems(VerticalAlign.Center)
+      Text(this.freeNote(p))
+        .fontSize(Metrics.fontCallout)
+        .lineHeight(Metrics.fontCallout * 1.6)   // Windows .setup-free-note line-height 1.6(POL1a)
+        .fontColor(this.tc(Th.c.label2))
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(FREE_CARD_PAD)
+    .borderRadius(Metrics.radiusMd)
+    .linearGradient(Th.solid(this.tc(chipFill(this.st.pickedId === p.id, this.hoverFree === p.id, Th.isDark, this.compact))))
+    .border({ width: 1, color: this.tc(chipRing(this.st.pickedId === p.id, this.pressedFree === p.id, Th.isDark, this.compact)) })
+    .focusable(true)
+    .focusBox({
+      margin: LengthMetrics.vp(RING_PLAIN),
+      strokeWidth: LengthMetrics.vp(this.focused === this.freeCardId(p.id) ? RING_PLAIN : 0),
+      strokeColor: ColorMetrics.resourceColor(this.tc(Th.c.accent))
+    })
+    .id(this.freeCardId(p.id))
+    .onHover((h: boolean) => { this.hoverFree = h ? p.id : '' })
+    .onTouch((e: TouchEvent) => {
+      if (e.type === TouchType.Down) {
+        this.pressedFree = p.id
+      } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
+        this.pressedFree = ''
       }
+    })
+    .onFocus(() => { this.focused = this.freeCardId(p.id) })
+    .onBlur(() => { if (this.focused === this.freeCardId(p.id)) { this.focused = '' } })
+    .onClick(() => this.pickFree(p.id))
+    .onKeyEvent((e: KeyEvent): boolean => { return this.freeCardKey(e, p.id) })
+  }
 
-      // ---- API Key(密码框) ----
-      this.fieldRow({
-        label: this.T('setupApiKey'), value: this.st.apiKey, placeholder: this.T('setupKeyPh'), key: 'pv-key', mask: true,
-        set: (v: string): void => { this.onKeyChange(v) },
-        blur: (): void => { this.probeNow() },
-        paste: (): void => { this.onKeyPaste() }
+  /** 保存钮(设置页;向导里 saveLabel 为空 = 保存钮在外面)。三步的 ③ 与底部共用同一个 */
+  @Builder
+  saveButton() {
+    Text(this.saveLabel)
+      .fontSize(Metrics.fontBody)
+      .fontWeight(FontWeight.Medium)
+      // 不能保存 = 与禁用的描边钮同一个样子(Windows .btn.primary:disabled):去掉强调色底, 白底 + 描边 + 小投影 —— 蓝底降透明度看着仍像能点(POL1b)
+      .fontColor(this.tc(this.savable() ? Th.c.onAccent : Th.c.label))
+      .height(Metrics.controlH)
+      .padding({ left: 12, right: 12 })
+      .borderRadius(Metrics.radiusMd)
+      .linearGradient(Th.solid(this.tc(this.savable() ? (this.hoverSave ? Th.c.accentHover : Th.c.accent) : Th.c.bgElevated)))
+      .border({ width: this.savable() ? 0 : 1, color: this.tc(Th.c.stroke) })
+      .shadow((this.savable() ? { radius: 0, color: Color.Transparent, offsetX: 0, offsetY: 0 } : { radius: Th.shadow('sm').radius, color: this.tc(Th.shadow('sm').color), offsetX: 0, offsetY: Th.shadow('sm').offsetY }) as ShadowOptions)
+      .outline({ width: RING_BUTTON, color: this.focused === 'pv-save' ? this.tc(Th.c.accentFill) : Color.Transparent })
+      .focusable(this.savable())   // 禁用的钮不吃键盘焦点(Windows disabled)
+      .id('pv-save')
+      .onHover((h: boolean) => { this.hoverSave = h })
+      .onFocus(() => { this.focused = 'pv-save' })
+      .onBlur(() => { if (this.focused === 'pv-save') { this.focused = '' } })
+      .onClick(() => this.submit())
+      .onKeyEvent((e: KeyEvent): boolean => { return this.saveKey(e) })
+  }
+
+  /** 三步里第 ① 步的内容:链接式按钮「去官网拿密钥」(系统浏览器打开这家的密钥页) */
+  @Builder
+  step1Content() {
+    Row({ space: 4 }) {
+      Text(this.T('setupStep1'))
+        .fontSize(Metrics.fontBody)
+        .lineHeight(Metrics.controlH)
+        .fontColor(this.tc(Th.c.accentText))
+        .decoration({ type: this.hoverLink ? TextDecorationType.Underline : TextDecorationType.None })
+      LucideIcon({ name: 'external-link', side: 12, color: this.tc(Th.c.label2) })
+    }
+    .padding({ top: 0, bottom: 0 })
+    .borderRadius(Metrics.radiusSm - 2)
+    .alignSelf(ItemAlign.Start)
+    .focusable(true)
+    .focusBox({
+      margin: LengthMetrics.vp(RING_PLAIN),
+      strokeWidth: LengthMetrics.vp(this.focused === 'p-setup-step1' ? RING_PLAIN : 0),
+      strokeColor: ColorMetrics.resourceColor(this.tc(Th.c.accent))
+    })
+    .id('p-setup-step1')
+    .onHover((h: boolean) => { this.hoverLink = h })
+    .onFocus(() => { this.focused = 'p-setup-step1' })
+    .onBlur(() => { if (this.focused === 'p-setup-step1') { this.focused = '' } })
+    .onClick(() => this.openKeyPage())
+  }
+
+  /** 第 ② 步(Windows .setup-step-body:间距 4):一句话(.setup-step-text:body 字、行高 28)+ 密钥框(唯一的必填项, 就是 keyField) */
+  @Builder
+  step2Content() {
+    Column({ space: 4 }) {
+      Text(this.T('setupStep2'))
+        .fontSize(Metrics.fontBody)
+        .lineHeight(Metrics.controlH)
+        .fontColor(this.tc(Th.c.label))
+      this.keyField()
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  /** 第 ③ 步:保存钮;向导里保存钮在底部「保存并继续」, 这一行只写一句指路 */
+  @Builder
+  step3Content() {
+    if (this.saveLabel !== '') {
+      this.saveButton()
+    } else {
+      // 向导里:保存钮在外面(底部「保存并继续」), 这一行只写一句
+      Text(this.T('setupStep3Wizard'))
+        .fontSize(Metrics.fontCallout)
+        .lineHeight(Metrics.calloutLH)
+        .fontColor(this.tc(Th.c.label2))
+        .id('p-setup-step3')
+    }
+  }
+
+  /** 模型的控件:认出来了 = 下拉(Windows PopupButton / .pop-up:28 高 · 内边距 0 8 0 12 · 间距 4 · 圆角 8);否则 = 文本框 */
+  @Builder
+  modelControl() {
+    if (this.st.models.length > 0) {
+      Row({ space: 4 }) {
+        Text(this.st.model)
+          .fontSize(Metrics.fontBody)
+          .lineHeight(Metrics.bodyLH)
+          .fontColor(this.tc(Th.c.label))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        LucideIcon({ name: 'chevrons-up-down', side: 12, color: this.tc(Th.c.label2) })
+      }
+      .height(Metrics.controlH)
+      .padding({ left: 12, right: 8 })
+      .borderRadius(Metrics.radiusMd)
+      .border({ width: 1, color: this.tc(this.focused === 'pv-model' ? Th.c.accent : Th.c.stroke) })
+      .backgroundColor(this.tc(popupFill(this.hoverModel, this.pressedModel, Th.isDark)))   // 平时 bg-elevated · 悬停 fill-secondary · 按下 fill-primary(.pop-up:hover / :active 的 inset 浅染)
+      .shadow({ radius: Th.shadow('sm').radius, color: Th.shadow('sm').color, offsetX: 0, offsetY: Th.shadow('sm').offsetY } as ShadowOptions)
+      .opacity(this.themeRev >= 0 ? 1 : 1)   // 主题依赖(投影随主题变 → themeRev 变 → 重绘)
+      .outline({ width: RING_BUTTON, color: this.focused === 'pv-model' ? this.tc(Th.c.accentFill) : Color.Transparent })
+      .layoutWeight(1)
+      .focusable(true)
+      .id('pv-model')
+      // 悬停 600ms 出「模型」小提示(Windows PopupButton 外面总包着一层 <Tip label=ariaLabel>);点开菜单时收起
+      .onHover((h: boolean) => { this.hoverModel = h; tipHover('pv-model', this.T('setupModel'), h) })
+      .onTouch((e: TouchEvent) => {
+        if (e.type === TouchType.Down) {
+          this.pressedModel = true
+        } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
+          this.pressedModel = false
+        }
       })
+      .onFocus(() => { this.focused = 'pv-model' })
+      .onBlur(() => { if (this.focused === 'pv-model') { this.focused = '' } })
+      .onClick(() => { tipHide(); this.openModelMenu(false) })
+      .onKeyEvent((e: KeyEvent): boolean => { return this.popupKey(e) })
+    } else {
+      this.field({
+        label: this.T('setupModel'), value: this.st.model, placeholder: this.T('setupModelPh'), key: 'pv-model', mask: false,
+        set: (v: string): void => { this.dispatch(evModel(v)) }, blur: NOOP, paste: NOOP
+      })
+    }
+  }
 
-      // ---- 模型:认出来了 = 下拉(Windows PopupButton / .pop-up:28 高 · 内边距 0 8 0 12 · 间距 4 · 圆角 8);否则 = 文本框 ----
+  /** 模型行(Windows .setup-row:标签列 64 + 间距 16;垂直居中)—— 「其他服务商」那条路;三步里的是 tailModelRow */
+  @Builder
+  modelRow() {
+    Row({ space: 16 }) {
+      Text(this.T('setupModel'))
+        .fontSize(Metrics.fontBody)
+        .lineHeight(Metrics.bodyLH)
+        .fontColor(this.tc(Th.c.label))
+        .width(64)
+      this.modelControl()
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
+  }
+
+  /** 三步尾部里的模型行(Windows .setup-model-row:标签随文字宽、间距 16;整行缩进 80, 与状态行、密钥框左缘对齐) */
+  @Builder
+  tailModelRow() {
+    Row() {
       Row({ space: 16 }) {
         Text(this.T('setupModel'))
           .fontSize(Metrics.fontBody)
           .lineHeight(Metrics.bodyLH)
           .fontColor(this.tc(Th.c.label))
-          .width(64)
-        if (this.st.models.length > 0) {
-          Row({ space: 4 }) {
-            Text(this.st.model)
-              .fontSize(Metrics.fontBody)
-              .lineHeight(Metrics.bodyLH)
-              .fontColor(this.tc(Th.c.label))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            LucideIcon({ name: 'chevrons-up-down', side: 12, color: this.tc(Th.c.label2) })
-          }
-          .height(Metrics.controlH)
-          .padding({ left: 12, right: 8 })
-          .borderRadius(Metrics.radiusMd)
-          .border({ width: 1, color: this.tc(this.focused === 'pv-model' ? Th.c.accent : Th.c.stroke) })
-          .backgroundColor(this.tc(popupFill(this.hoverModel, this.pressedModel, Th.isDark)))   // 平时 bg-elevated · 悬停 fill-secondary · 按下 fill-primary(.pop-up:hover / :active 的 inset 浅染)
-          .shadow({ radius: Th.shadow('sm').radius, color: Th.shadow('sm').color, offsetX: 0, offsetY: Th.shadow('sm').offsetY } as ShadowOptions)
-          .opacity(this.themeRev >= 0 ? 1 : 1)   // 主题依赖(投影随主题变 → themeRev 变 → 重绘)
-          .outline({ width: RING_BUTTON, color: this.focused === 'pv-model' ? this.tc(Th.c.accentFill) : Color.Transparent })
-          .layoutWeight(1)
-          .focusable(true)
-          .id('pv-model')
-          // 悬停 600ms 出「模型」小提示(Windows PopupButton 外面总包着一层 <Tip label=ariaLabel>);点开菜单时收起
-          .onHover((h: boolean) => { this.hoverModel = h; tipHover('pv-model', this.T('setupModel'), h) })
-          .onTouch((e: TouchEvent) => {
-            if (e.type === TouchType.Down) {
-              this.pressedModel = true
-            } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
-              this.pressedModel = false
-            }
-          })
-          .onFocus(() => { this.focused = 'pv-model' })
-          .onBlur(() => { if (this.focused === 'pv-model') { this.focused = '' } })
-          .onClick(() => { tipHide(); this.openModelMenu(false) })
-          .onKeyEvent((e: KeyEvent): boolean => { return this.popupKey(e) })
-        } else {
-          this.field({
-            label: this.T('setupModel'), value: this.st.model, placeholder: this.T('setupModelPh'), key: 'pv-model', mask: false,
-            set: (v: string): void => { this.dispatch(evModel(v)) }, blur: NOOP, paste: NOOP
-          })
-        }
+        this.modelControl()
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ left: 80 })
+  }
 
-      // ---- 状态行(始终占位, 高度不跳;左内边距 80 = 标签列 64 + 间距 16;空 = 15 高, 有字 = 12 × 1.5 = 18) ----
-      Row() {
-        if (this.statusLine() === '') {
-          Blank()
-            .height(15)
-        } else {
-          Text(this.statusLine())
-            .fontSize(Metrics.fontCallout)
-            .lineHeight(Metrics.fontCallout * 1.5)
-            .fontColor(this.tc(Th.c.label2))
-            .wordBreak(WordBreak.BREAK_ALL)
-            .layoutWeight(1)
+  /** 状态行(始终占位, 高度不跳;左内边距 80 = 标签列 64 + 间距 16;空 = 15 高, 有字 = 12 × 1.5 = 18) */
+  @Builder
+  statusRow() {
+    Row() {
+      if (this.statusLine() === '') {
+        Blank()
+          .height(15)
+      } else {
+        Text(this.statusLine())
+          .fontSize(Metrics.fontCallout)
+          .lineHeight(Metrics.fontCallout * 1.5)
+          .fontColor(this.tc(Th.c.label2))
+          .wordBreak(WordBreak.BREAK_ALL)
+          .layoutWeight(1)
+      }
+    }
+    .width('100%')
+    .padding({ left: 80 })
+    .alignItems(VerticalAlign.Top)
+    .id('pv-status')
+  }
+
+  build() {
+    Column({ space: 10 }) {
+      // ---- 免费开始(OKEY5):小标题 + 说明 + 四张卡片;窗口 / 父容器宽度 < 700 两列换行, 否则一行四张 ----
+      Column({ space: 8 }) {
+        Text(this.T('setupFreeTitle'))
+          .fontSize(Metrics.fontBody)
+          .fontWeight(FontWeight.Medium)
+          .lineHeight(Metrics.bodyLH)
+          .fontColor(this.tc(Th.c.label))
+        Text(this.T('setupFreeIntro'))
+          .fontSize(Metrics.fontCallout)
+          .lineHeight(Metrics.calloutLH)
+          .fontColor(this.tc(Th.c.label2))
+        Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(FREE_CARD_GAP), cross: LengthMetrics.vp(FREE_CARD_GAP) } }) {
+          ForEach(freePresets(), (p: ProviderPreset) => {
+            Column() {
+              this.freeCard(p)
+            }
+            // Windows .setup-free-cards = 四等分(两列时二等分)、间距 8:一张 = 25% − 6(三个间距摊到四张)/ 50% − 4;取证机 2026-12-31:写成 23% 时每张窄 5,「OpenRouter」被截成「OpenRo…」
+            .width(this.freeOneRow ? 'calc(25% - 6vp)' : 'calc(50% - 4vp)')
+          }, (p: ProviderPreset) => p.id)
         }
+        .width('100%')
+        .id('p-setup-free')
+        .onAreaChange((oldValue: Area, newValue: Area) => {
+          const w = Number(newValue.width)
+          this.freeOneRow = w >= FREE_ONE_ROW_MIN_W
+        })
       }
       .width('100%')
-      .padding({ left: 80 })
-      .alignItems(VerticalAlign.Top)
-      .id('pv-status')
+      .alignItems(HorizontalAlign.Start)
+
+      if (this.freePicked()) {
+        // ---- 三步(选中的是免费卡片;Windows .setup-steps:间距 8):1 去官网拿密钥 2 回来把密钥粘贴到这里 + 密钥框, 紧跟状态行与
+        //      系统选好的模型(.setup-step-tail) 3 保存。三行各是一个 StepRow(内容用 @Builder 给, 写法照 GroupCell 的 @BuilderParam) ----
+        Column({ space: 8 }) {
+          StepRow({ num: '1', content: () => { this.step1Content() } })
+          StepRow({ num: '2', content: () => { this.step2Content() } })
+          this.statusRow()
+          // 模型是系统选好的:识别出列表 / 预填了兜底之后才出现, 用户想换再换(与 Windows 同一条件)
+          if (this.st.models.length > 0 || this.st.model !== '') {
+            this.tailModelRow()
+          }
+          StepRow({ num: '3', content: () => { this.step3Content() } })
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+      }
+      // ---- 「其他服务商」折叠行始终在(选了免费卡片时收起, 选了这里面的某一家时展开;与 Windows 的 <details class="setup-other"><summary> 相同:
+      //      靠左、箭头在文字前、展开时转 90°、callout 字、悬停强调色) ----
+      Row({ space: 2 }) {
+        LucideIcon({ name: 'chevron-right', side: 12, color: this.tc(this.hoverOther ? Th.c.accentText : Th.c.label) })
+          .rotate({ angle: this.otherOpenNow() ? 90 : 0 })
+        Text(this.T('setupOther'))
+          .fontSize(Metrics.fontCallout)
+          .lineHeight(Metrics.calloutLH)
+          .fontColor(this.tc(this.hoverOther ? Th.c.accentText : Th.c.label))
+      }
+      .padding({ top: 2, bottom: 2 })
+      .borderRadius(Metrics.radiusSm - 2)
+      .alignSelf(ItemAlign.Start)
+      .focusable(true)
+      .focusBox({
+        margin: LengthMetrics.vp(RING_PLAIN),
+        strokeWidth: LengthMetrics.vp(this.focused === 'p-setup-other' ? RING_PLAIN : 0),
+        strokeColor: ColorMetrics.resourceColor(this.tc(Th.c.accent))
+      })
+      .id('p-setup-other')
+      .onHover((h: boolean) => { this.hoverOther = h })
+      .onFocus(() => { this.focused = 'p-setup-other' })
+      .onBlur(() => { if (this.focused === 'p-setup-other') { this.focused = '' } })
+      .onKeyEvent((e: KeyEvent): boolean => {
+        if (e.type === KeyType.Down && (e.keyCode === MK.ENTER || e.keyCode === MK.SPACE)) {
+          this.toggleOther()
+          return true
+        }
+        return false
+      })
+      .onClick(() => this.toggleOther())
+
+        // ---- 「其他服务商」的内容(Windows otherBlock:三步之后, 选没选免费卡片都在):展开 = 服务商 chips + 取密钥的链接 ----
+        if (this.otherOpenNow()) {
+          Row({ space: 16 }) {
+            Text(this.T('setupProvider'))
+              .fontSize(Metrics.fontBody)
+              .lineHeight(Metrics.controlHSm)
+              .fontColor(this.tc(Th.c.label))
+              .width(64)
+            Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) } }) {
+              ForEach(OTHER_CHIPS, (id: ProviderId) => {
+                // chip(Windows .setup-chip:胶囊 24 高 · 内边距 0 10 · 12/15):外层 1 像素 = 描边, 里层 padding 9 + 外层 1 = 10;
+                //   高度 = 里层 22 + 外层 2 = 24(取证机实测教训:外层曾写成 28, 整个 chips 容器比 Windows 高 8, 下面各行跟着低 8)
+                Row() {
+                  Row() {
+                    Text(this.chipLabel(id))
+                      .fontSize(Metrics.fontCallout)
+                      .lineHeight(Metrics.calloutLH)
+                      .fontWeight(this.st.pickedId === id ? FontWeight.Medium : FontWeight.Regular)
+                      .fontColor(this.tc(this.st.pickedId === id ? Th.c.accentText : Th.c.label))
+                      .maxLines(1)
+                  }
+                  .height(Metrics.controlHSm)
+                  .padding({ left: 9, right: 9 })
+                  .borderRadius(999)
+                  .justifyContent(FlexAlign.Center)
+                  .linearGradient(Th.solid(this.tc(chipFill(this.st.pickedId === id, this.hoverChip === id, Th.isDark, this.compact))))
+                }
+                .height(Metrics.controlHSm + 2)
+                .padding(1)
+                .borderRadius(999)
+                .linearGradient(Th.solid(this.tc(chipRing(this.st.pickedId === id, this.pressedChip === id, Th.isDark, this.compact))))
+                .focusable(this.st.pickedId === id)
+                // 焦点环(API 20 的 focusBox:margin / strokeWidth 是 LengthMetrics, strokeColor 是 ColorMetrics)
+                .focusBox({
+                  margin: LengthMetrics.vp(RING_PLAIN),
+                  strokeWidth: LengthMetrics.vp(this.chipKb && this.focused === 'pv-chip-' + id ? RING_PLAIN : 0),
+                  strokeColor: ColorMetrics.resourceColor(this.tc(Th.c.accent))
+                })
+                .id('pv-chip-' + id)
+                .onHover((h: boolean) => { this.hoverChip = h ? id : '' })
+                .onTouch((e: TouchEvent) => {
+                  if (e.type === TouchType.Down) {
+                    this.pressedChip = id
+                  } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
+                    this.pressedChip = ''
+                  }
+                })
+                .onFocus(() => { this.focused = 'pv-chip-' + id })
+                .onBlur(() => { if (this.focused === 'pv-chip-' + id) { this.focused = '' } })
+                .onClick(() => this.pickChip(id))
+                .onKeyEvent((e: KeyEvent): boolean => { return this.chipKey(e, id) })
+              }, (id: ProviderId) => id)
+            }
+            .layoutWeight(1)
+            // 结构导出用:Windows .setup-chips role="radiogroup" aria-labelledby=「服务商」(dump 不带 a11y role, 导出侧按这个 id 给 group)
+            .id('pr-group-pv-chips')
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Top)
+
+          // ---- 取密钥的链接(只在选了预设时出现;Windows .setup-keypage:callout · 强调色文字 · 尾部图标 12 label-secondary) ----
+          if (this.pickedLabel() !== '') {
+            Row({ space: 4 }) {
+              Text(keyPageText(this.pickedLabel(), this.locale))
+                .fontSize(Metrics.fontCallout)
+                .lineHeight(Metrics.calloutLH)
+                .fontColor(this.tc(Th.c.accentText))
+                .decoration({ type: this.hoverLink ? TextDecorationType.Underline : TextDecorationType.None })
+              LucideIcon({ name: 'external-link', side: 12, color: this.tc(Th.c.label2) })
+            }
+            .padding({ top: 2, bottom: 2 })
+            .borderRadius(Metrics.radiusSm - 2)
+            .alignSelf(ItemAlign.Start)
+            .focusable(true)
+            // 焦点环(写法同 chips 那处:多行)
+            .focusBox({
+              margin: LengthMetrics.vp(RING_PLAIN),
+              strokeWidth: LengthMetrics.vp(this.focused === 'pv-key-page' ? RING_PLAIN : 0),
+              strokeColor: ColorMetrics.resourceColor(this.tc(Th.c.accent))
+            })
+            .id('pv-key-page')
+            .onHover((h: boolean) => { this.hoverLink = h })
+            .onFocus(() => { this.focused = 'pv-key-page' })
+            .onBlur(() => { if (this.focused === 'pv-key-page') { this.focused = '' } })
+            .onClick(() => this.openKeyPage())
+          }
+        }
+
+        if (!this.freePicked() && this.st.pickedId !== null) {
+          // ---- API Key(密码框;没选服务商 / 选的是「其他服务商」里的某一家时在这个位置;行 = 标签 64 + 间距 16, 同 fieldRow, 输入框是 keyField) ----
+          Row({ space: 16 }) {
+            Text(this.T('setupApiKey'))
+              .fontSize(Metrics.fontBody)
+              .lineHeight(Metrics.bodyLH)
+              .fontColor(this.tc(Th.c.label))
+              .width(64)
+            this.keyField()
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+        }
+
+      // ---- 模型行与状态行(免费三步里它们跟在第 ② 步后面, 见上;这里只走「其他服务商」那条路;还没选服务商时不出 —— Windows POL1a) ----
+      if (!this.freePicked() && this.st.pickedId !== null) {
+        this.modelRow()
+        this.statusRow()
+      }
 
       // ---- 底部(Windows .setup-foot:两列网格, 列间距 12, **垂直居中对齐**;左 =「高级」折叠块, 右 =「保存」28 高) ----
       // 行高 = 两者里高的那个, 两边各自在这行里居中:收起时「高级」19 高居中在 28 里(+4.5, Windows 高级 y405 / 保存 y401);
@@ -716,24 +1117,9 @@ export struct ProviderSetup {
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
-        if (this.saveLabel !== '') {
-          Text(this.saveLabel)
-            .fontSize(Metrics.fontBody)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.tc(Th.c.onAccent))
-            .height(Metrics.controlH)
-            .padding({ left: 12, right: 12 })
-            .borderRadius(Metrics.radiusMd)
-            .linearGradient(Th.solid(this.tc(this.hoverSave && this.savable() ? Th.c.accentHover : Th.c.accent)))
-            .opacity(this.savable() ? 1 : 0.4)
-            .outline({ width: RING_BUTTON, color: this.focused === 'pv-save' ? this.tc(Th.c.accentFill) : Color.Transparent })
-            .focusable(true)
-            .id('pv-save')
-            .onHover((h: boolean) => { this.hoverSave = h })
-            .onFocus(() => { this.focused = 'pv-save' })
-            .onBlur(() => { if (this.focused === 'pv-save') { this.focused = '' } })
-            .onClick(() => this.submit())
-            .onKeyEvent((e: KeyEvent): boolean => { return this.saveKey(e) })
+        // 免费选中时保存钮在三步的 ③ 那一行, 这里不再放
+        if (this.saveLabel !== '' && !this.freePicked()) {
+          this.saveButton()
         }
       }
       .width('100%')

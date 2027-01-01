@@ -16,22 +16,28 @@ import { SettingsPage } from './SettingsPage'
 import { Wizard } from './Wizard'
 import { Toolbar } from '../components/Toolbar'
 import { LucideIcon } from '../components/LucideIcon'
-import { AppMenu, MenuItem, PlaceMenu, menuHeight, placeMenuPoint } from '../components/Menu'
+import { AppMenu, MenuItem, PlaceMenu, menuHeight, placeMenuPoint, MENU_REMOVE_PREFIX } from '../components/Menu'
+import { whereOfPath } from '../model/DockFiles'
 import { ComposerMenu } from '../components/ComposerMenu'
 import { ProviderModelMenu } from '../components/ProviderModelMenu'
 import { ModelMenuBox } from '../model/ProviderSetupView'
+import { dispatchSetup, setupState } from '../components/ProviderSetup'
+import { evPick } from '../model/ProviderPresets'
 import { ToastStack, toast } from '../components/Toast'
 import { TipHost, TipAnchor, tipHide } from '../components/Tooltip'
 import { CommandPalette, ShortcutsPanel } from '../components/CmdkPanels'
 import { LayerStack, resolveHotkey, Hotkey, KEY } from '../model/Cmdk'
-import { newLocalSessionId } from '../model/SessionList'
+import { focusBackTarget, dialogsClosed, focusBackId } from '../model/FocusHandoff'
 import { modelChipLabel, isCurrentProvider } from '../model/SettingsBiz'
 import { WinEnv } from '../model/WinEnv'
-import { providerMeta, providerHasKey, modelMenuSource, cmpVersion, latestTag, URL_GITHUB_LATEST, URL_ATOMGIT_RELEASES, URL_GH_PROXY, URL_GHFAST, releasePageUrl, GITHUB_REPO, ATOMGIT_REPO, toolbarMenuOwnsPick, runBusy } from '../model/ToolbarBiz'
+import { providerMeta, providerHasKey, modelMenuSource, cmpVersion, latestTag, URL_GITHUB_LATEST, URL_ATOMGIT_RELEASES, URL_GH_PROXY, URL_GHFAST, releasePageUrl, GITHUB_REPO, ATOMGIT_REPO, toolbarMenuOwnsPick, runBusy, installCommand, assetUrls, hapAssetName, looksLikeHap } from '../model/ToolbarBiz'
+import { UpdateDialog } from '../components/UpdateDialog'
 import { YieldFullLevel, yieldLevel, inspectorMerged } from '../model/ToolbarYield'
 import { noteRootDown } from '../model/RootDown'
 import { http } from '@kit.NetworkKit'
 import { bundleManager } from '@kit.AbilityKit'
+import { pasteboard } from '@kit.BasicServicesKit'
+import { picker, fileIo } from '@kit.CoreFileKit'
 import { WorkspaceInfo } from '../model/Types'
 import { isLocalKernelUrl, pickDirectoryPath, addWorkspaceByPath } from '../model/PickDir'
 
@@ -43,7 +49,8 @@ struct Index {
   @State @Watch('onSbVisChanged') sidebarOpen: boolean = true   // FIX-6: 工具栏侧栏钮 tooltip 随状态(收起/展开侧栏)
   @StorageProp('localeRev') @Watch('onLocaleRev') localeRev: number = 0
   @StorageProp('sseConnected') sseConnected: boolean = false
-  @StorageProp('settingsOpen') settingsOpen: boolean = false
+  /** POL5:设置层开 / 关也走对话框的焦点礼仪(同命令面板 / 快捷键面板的 onPanelsChange) */
+  @StorageProp('settingsOpen') @Watch('onSettingsOpenChange') settingsOpen: boolean = false
   @StorageProp('openSessionRev') @Watch('onSessionOpened') openSessionRev: number = 0
   /** FIX-7: WorkspacePane 空态「新建会话」钮 → 信号回传(WP 无父引用; 与 openSessionReq 分键避免自激) */
   @StorageProp('newSessionRev') @Watch('onNewSessionReq') newSessionRev: number = 0
@@ -52,8 +59,13 @@ struct Index {
   // LOC-F1: v6.1 firstRunOutcome / firstRunRev(@Watch onFirstRun)已移除 —— 探测链路无调用方、恒 keep; 首启判定见 aboutToAppear。
   // v7: 工具栏请求信号 + 自绘菜单(蓝本 §5.8 / §5.6)
   @StorageProp('tbRev') @Watch('onTbReq') tbRev: number = 0
-  /** LOC-F3u: 提示条动作钮的信号(Toast.fireAction 往动作键里写值)。此前没有人监听 —— 检查更新提示条的「打开发布页」自 c150385 起点了没反应 */
-  @StorageProp('toastAction') @Watch('onToastAction') toastAction: string = ''
+  /** OUPD1(OH-B1): 更新对话框的四个状态(有新版 → 复制一行安装命令)。tag = 新版本 tag,repo = 这次检查命中的发布源,cur = 当前版本号 */
+  @State updOpen: boolean = false
+  @State updTag: string = ''
+  @State updRepo: string = GITHUB_REPO
+  @State updCur: string = ''
+  /** OUPD2:安装包下载中(对话框主钮换成「正在下载…」且不响应;防重入) */
+  @State updBusy: boolean = false
   /** LOC-F3u: 别的会话的审批提示条点「查看」→ 值 = 那个会话的 id */
   @StorageProp('toastOpenSession') @Watch('onToastOpenSession') toastOpenSession: string = ''
   @StorageProp('wpOpenSettingsRev') @Watch('onWpOpenSettings') wpOpenSettingsRev: number = 0   // LOC-F2a: 输入卡「去配置」→ 设置 › 模型服务
@@ -110,12 +122,16 @@ struct Index {
   @StorageProp('wsItems') wsItems: WorkspaceInfo[] = []
   @StorageProp('wsCurrent') wsCurrent: string = ''
   @StorageProp('activeSessionId') tbActiveId: string = ''
-  // v7 O3-2 B14: 更新询问弹层(有新版时「打开发布页 / 稍后」)
-  @State updateAsk: string = ''
   // v7 O3-7 F4/F5: 命令面板(Ctrl+K)/ 快捷键面板(Ctrl+/); Esc 层栈(Windows ui/layers.ts 后开先关)
   @State @Watch('onPanelsChange') cmdkOpen: boolean = false   // LOC-F3l:面板开 / 关的时候通知底下的菜单
   @State @Watch('onPanelsChange') shortcutsOpen: boolean = false
   private layers: LayerStack = new LayerStack()
+  /** POL5(model/FocusHandoff.ets):这一串对话框打开之前哪个输入框拿着焦点('composer' | 'search' | '');三个对话框全关了才按它还焦 */
+  private focusBack: string = ''
+  /** POL5:还焦的那一拍还没到(别重复排) */
+  private focusRestorePending: boolean = false
+  /** POL5b:输入区聚焦时 Ctrl+/ 与 Ctrl+, 不走按键事件(平台把它们当一次字符插入),Composer 在 onWillInsert 拦下后从这里进来 */
+  @StorageProp('insertHotkeyRev') @Watch('onInsertHotkey') insertHotkeyRev: number = 0
   /** O3-7 C1/C10: 侧栏键盘信号(聚焦搜索框 / 列表 ↑↓ / 打开); Sidebar 经 @StorageProp sbKeyReq 消费 */
   @State sbKeyReq: string = ''
   @State sbKeyRev: number = 0
@@ -128,12 +144,16 @@ struct Index {
   @StorageProp('toastRev') toastRev: number = 0
   // v7 O3-6 F7: 连接引导卡(Windows App.tsx L365 runtimeDismissed 取反; 演示徽章 / 首启打开)
   @State guideOpen: boolean = false
+  /** POL1a(Windows app.css .runtime-guide-details):指引卡里折叠的「详情」, 默认收起 */
+  @State guideDetailOpen: boolean = false
   @State showBanner: boolean = false
   // v7 O3-1 (对照表 A9/A11): ≤820 侧栏覆盖式抽屉(Windows 基准 drawerOpen, 窄窗开关 = 开合抽屉); 检查器开合(dockOpen, 会话内不持久化, 同 Windows)
   @State @Watch('onSbVisChanged') drawerOpen: boolean = false   // FIX-6: 同上(窄窗 = 开/关抽屉)
   @StorageProp('dockOpen') dockOpen: boolean = true
   @State winH: number = 644   // 三栏区实高(40vh = (winH + 工具栏 52) × 0.4)
   @State winW: number = 1280
+  /** POL1b:设置页报来的「页头 + 内容」实高(0 = 还没量到);设置面板的高度跟着它走 */
+  @StorageProp('settingsInnerH') sheetInnerH: number = 0
   private store: AppStore = AppStore.get()
 
   /** O3-12 K: localeRev 变化(设置页切语言 / 冷启动 prefs 就绪 / 系统语言)→ 重读 AppStorage */
@@ -167,21 +187,135 @@ struct Index {
   }
 
   /** v7 O3-6 F3: Toast 经 ToastStack(顶部居中 · 工具栏下 8 · 最多 3 个 · 悬停暂停); 默认 4s(Windows DURATION_MS) */
-  private showToast(text: string, kind: string): void {
-    toast(text, kind)
+  private showToast(text: string, kind: string, durationMs: number = 4000): void {
+    toast(text, kind, durationMs)
   }
 
-  /** v7 O3-6 F3: 带「打开发布页 / 稍后」动作的更新 Toast(Windows useToast action; 2.5s 短例) */
-  private showToastAction(text: string, action: string, actionReq: string): void {
-    toast(text, 'info', 4000, action, actionReq)
+  /** OUPD1(OH-B1): 把安装命令写进系统粘贴板(写法照 pages/Wizard.ets 复制 PC_CMD 的那一段);成功返回 true,失败(抛错)返回 false */
+  private async copyInstallCommand(): Promise<boolean> {
+    try {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, installCommand(this.updRepo, this.updTag))
+      await pasteboard.getSystemPasteboard().setData(data)
+      return true
+    } catch (e) {
+      return false
+    }
   }
 
-  /** O3-6 F3 / LOC-F3u: 检查更新提示条的「打开发布页」钮(Windows toast action → openRelease;信号键 toastAction 由 Toast.fireAction 写) */
-  private onToastAction(): void {
-    if (this.toastAction === '') {
+  /** OUPD1「复制安装命令」: 成功 → 关对话框 + toast; 失败 → toast, 对话框不关 */
+  private async onUpdCopy(): Promise<void> {
+    if (await this.copyInstallCommand()) {
+      this.updOpen = false
+      this.showToast(this.L('upd.copied'), 'ok', 5000)
+    } else {
+      this.showToast(this.L('upd.copyFail'), 'error', 4000)
+    }
+  }
+
+  /** OUPD1「打开终端」: 先把命令写进粘贴板(成功才继续), 再拉起系统「终端」(com.kaihong.terminal / entry / EntryAbility, root shell);
+   *  成功 → 关对话框 + toast upd.copied; 失败 → 对话框不关 + toast upd.noTerm。别的应用能不能拉起终端, 监督者没测过 —— 取证项 */
+  private async onUpdOpenTerminal(): Promise<void> {
+    if (!(await this.copyInstallCommand())) {
+      this.showToast(this.L('upd.copyFail'), 'error', 4000)
       return
     }
-    this.openReleasePage()
+    const c = WinEnv.ctx
+    if (c === null) {
+      this.showToast(this.L('upd.noTerm'), 'error', 4000)
+      return
+    }
+    c.startAbility({ bundleName: 'com.kaihong.terminal', abilityName: 'EntryAbility', moduleName: 'entry' })
+      .then(() => {
+        this.updOpen = false
+        this.showToast(this.L('upd.copied'), 'ok', 5000)
+      })
+      .catch((e: object) => {
+        console.warn('startAbility terminal: ' + JSON.stringify(e))
+        this.showToast(this.L('upd.noTerm'), 'error', 4000)
+      })
+  }
+
+  /** OUPD2:取一个地址上的安装包;任何失败(非 200 / 抛错 / 小得不像安装包)返回 null(换下一个地址) */
+  private async fetchAsset(url: string): Promise<ArrayBuffer | null> {
+    const h = http.createHttp()
+    try {
+      const resp = await h.request(url, {
+        method: http.RequestMethod.GET,
+        connectTimeout: 10000,
+        readTimeout: 120000,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER
+      })
+      const buf = resp.result as ArrayBuffer
+      if (!looksLikeHap(resp.responseCode, buf.byteLength)) {
+        return null
+      }
+      return buf
+    } catch (e) {
+      return null
+    } finally {
+      h.destroy()
+    }
+  }
+
+  /** OUPD2「下载安装包」(主路径): 应用自己把安装包取回来(命中的发布源 → 另一家兜底)→ 系统「保存」对话框(默认「下载」)→ 写进去。
+   *  成功 → 关对话框 + toast upd.saved(告诉用户去「文件管理 → 下载」双击); 全部地址失败 / 写不进去 → 对话框不关 + toast upd.dlFail;
+   *  用户在保存对话框里取消 → 什么都不做(返回空数组或抛错都算取消)。写法照 model/ExportBiz.ets 导出会话的那一段。 */
+  private async onUpdDownload(): Promise<void> {
+    if (this.updBusy) {
+      return
+    }
+    const c = WinEnv.ctx
+    if (c === null) {
+      this.showToast(this.L('upd.dlFail'), 'error', 5000)
+      return
+    }
+    this.updBusy = true
+    let got: ArrayBuffer | null = null
+    for (const u of assetUrls(this.updRepo, this.updTag)) {
+      got = await this.fetchAsset(u)
+      if (got !== null) {
+        break
+      }
+    }
+    this.updBusy = false
+    if (got === null) {
+      this.showToast(this.L('upd.dlFail'), 'error', 5000)
+      return
+    }
+    const data: ArrayBuffer = got
+    const name = hapAssetName(this.updTag)
+    try {
+      const docPicker = new picker.DocumentViewPicker(c)
+      const uris = await docPicker.save({
+        newFileNames: [name],
+        fileSuffixChoices: ['安装包(.hap)'],
+      } as picker.DocumentSaveOptions)
+      if (!Array.isArray(uris) || uris.length === 0 || typeof uris[0] !== 'string' || uris[0] === '') {
+        return   // 用户取消: 静默
+      }
+      try {
+        const f = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
+        fileIo.writeSync(f.fd, data)
+        fileIo.closeSync(f)
+      } catch (we) {
+        this.showToast(this.L('upd.dlFail'), 'error', 5000)
+        return
+      }
+      this.updOpen = false
+      this.showToast(this.L('upd.saved').replace('{n}', name), 'ok', 9000)
+    } catch (e) {
+      // 选择器抛错: 多半是用户取消(本系统上取消也会抛); 不提示
+    }
+  }
+
+  /** OUPD1「打开发布页」: 系统浏览器打开这次命中的发布源的发布页 */
+  private onUpdOpenRelease(): void {
+    const c = WinEnv.ctx
+    const url = releasePageUrl(this.updRepo)
+    this.updOpen = false
+    if (c !== null) {
+      c.openLink(url).catch((e: object) => console.warn('openLink: ' + JSON.stringify(e)))
+    }
   }
 
   /** LOC-F3u(Windows App.tsx L302 openSessionRef.current(env.sessionId)): 别的会话的审批提示条点「查看」→ 切到那个会话(与侧栏点行同一条路) */
@@ -207,6 +341,11 @@ struct Index {
     AppStorage.setOrCreate('settingsTabRev', (AppStorage.get<number>('settingsTabRev') ?? 0) + 1)
     this.modelMenuOpen = false
     this.moreMenuOpen = false
+    // OKEY5:从「还没有配置模型服务 · 去配置」进来时还没选服务商 → 默认选中智谱 GLM(第一张免费卡片, 来路 'free');
+    //   已选过(用户点过卡片 / chip, 或上次填了一半)→ 不动。设置页不另外聚焦密钥框(面板的焦点归设置页自己的规矩管)
+    if (setupState().pickedId === null) {
+      dispatchSetup(evPick('zhipu', 'free'))
+    }
   }
 
   /** v7: 工具栏信号消费(Toolbar 只发信号, 业务在此分发) */
@@ -221,6 +360,8 @@ struct Index {
       this.wsMenuOpen = true
       this.modelMenuOpen = false
       this.moreMenuOpen = false
+      // POL3: 打开时重拉一次工作区列表(别处刚加的 / 刚移除的工作区, 不等下一次会话刷新就能看到; 2027-01-01 真机: 经接口加完立刻打开, 菜单里没有)
+      AppStorage.setOrCreate('wsReloadRev', (AppStorage.get<number>('wsReloadRev') ?? 0) + 1)
       return
     }
     if (k === 'docMenu') {
@@ -233,6 +374,7 @@ struct Index {
     }
     if (k === 'demo') {
       // B5: 演示模式胶囊 → 打开连接引导卡(Windows App.tsx L1050 reopenGuide → runtimeDismissed=false)
+      this.guideDetailOpen = false   // 每次打开都从收起开始(Windows 每次重挂 <details>)
       this.guideOpen = true
       return
     }
@@ -307,6 +449,11 @@ struct Index {
 
   /** A9: 窄窗抽屉下选完会话即收起(Windows openSession → setDrawerOpen(false)) */
   private onSessionOpened(): void {
+    // POL1d:store.openLocalSession 新开的会话(本地占位 'web-' id)设为当前会话 —— 「空状态下直接发送」时侧栏 / 工具栏标题 / 检查器跟着切到它
+    const opened = AppStorage.get<string>('openSessionReq') ?? ''
+    if (opened.startsWith('web-') && opened !== this.activeId) {
+      this.activeId = opened
+    }
     if (this.drawerOpen) {
       this.drawerOpen = false
     }
@@ -340,6 +487,15 @@ struct Index {
     if (v.startsWith('model:')) {
       AppStorage.setOrCreate('wpReq', v)
       AppStorage.setOrCreate('wpRev', (AppStorage.get<number>('wpRev') ?? 0) + 1)
+      return
+    }
+    // ---- POL3: 工作区行尾「移除」叉 → wsRemoveReq / wsRemoveRev(Sidebar.doRemoveWs 消费, 与切换同路) ----
+    if (v.startsWith(MENU_REMOVE_PREFIX)) {
+      const rid = v.slice(MENU_REMOVE_PREFIX.length)
+      if (rid.startsWith('ws:')) {
+        AppStorage.setOrCreate('wsRemoveReq', rid.slice(3))
+        AppStorage.setOrCreate('wsRemoveRev', (AppStorage.get<number>('wsRemoveRev') ?? 0) + 1)
+      }
       return
     }
     // ---- B2 工作区菜单: 选中工作区 → Sidebar.doUseWs(切换 + 新建会话 = Windows newSessionIn) ----
@@ -473,10 +629,12 @@ struct Index {
       return
     }
     if (cmpVersion(latest, cur) > 0) {
-      // 有新版 → Toast + 询问是否打开发布页(系统浏览器)
-      // O3-6 F3: 动作钮 Toast(Windows toast action → openRelease; 旧二选一浮层已删)
-      this.showToastAction(this.L('tb.updateAvailable').replace('{v}', latest).replace('{c}', cur), this.L('tb.updateOpenBtn'), 'toastAction')
-      this.updateAsk = releasePageUrl(repo)
+      // OUPD1(OH-B1): 有新版 → 只开「复制一行安装命令」对话框(标题带新版本号、正文带当前版本号;深开鸿没有应用内装包接口)。
+      //   不再同时弹提示条:对话框已经把话说完, 提示条叠在它上面是重复的(旧的动作钮 Toast 那条路已删)
+      this.updTag = latest
+      this.updRepo = repo
+      this.updCur = cur
+      this.updOpen = true
     } else {
       this.showToast(this.L('tb.upToDate').replace('{v}', cur), 'info')
     }
@@ -501,16 +659,6 @@ struct Index {
       return ''
     } finally {
       h.destroy()
-    }
-  }
-
-  /** B14 询问弹层按钮: 打开发布页(系统浏览器) */
-  private openReleasePage(): void {
-    const c = WinEnv.ctx
-    const url = this.updateAsk
-    this.updateAsk = ''
-    if (c !== null && url !== '') {
-      c.openLink(url).catch((e: object) => console.warn('openLink: ' + JSON.stringify(e)))
     }
   }
 
@@ -566,6 +714,8 @@ struct Index {
     if (this.shortcutsOpen) { want.push('shortcuts') }
     if (this.sideCtxOpen) { want.push('sideCtx') }
     if (this.cmdkOpen) { want.push('cmdk') }
+    // OUPD1(OH-B1): 更新对话框是最上面一层(全窗遮罩盖着一切)→ Esc 先关它
+    if (this.updOpen) { want.push('upd') }
     for (let i = this.layers.count() - 1; i >= 0; i--) {
       const id = this.layers.peek(i)
       if (id !== '' && want.indexOf(id) < 0) { this.layers.remove(id) }
@@ -597,6 +747,7 @@ struct Index {
     else if (id === 'sideWs') { this.sideWsOpen = false }
     else if (id === 'composerMenu') { this.composerMenuOpen = false }
     else if (id === 'pvMenu') { this.pvMenuOpen = false }
+    else if (id === 'upd') { this.updOpen = false }
   }
 
   /** LOC-F3m: 模型下拉打开的那一刻, ProviderSetup 写进 AppStorage 的位置与条目抄到本页的状态上(渲染用的就是这两个) */
@@ -641,9 +792,45 @@ struct Index {
     tipHide()
   }
 
-  /** LOC-F3l:命令面板 / 快捷键面板盖在菜单上面的时候通知菜单(菜单里移动 / 选中的键拦住不动;Windows 是焦点进了面板, 效果一样) */
+  /** LOC-F3l:命令面板 / 快捷键面板盖在菜单上面的时候通知菜单(菜单里移动 / 选中的键拦住不动;Windows 是焦点进了面板, 效果一样)。
+   *  POL5:开 / 关也走对话框的焦点礼仪(见下面三个方法)。 */
   private onPanelsChange(): void {
     AppStorage.setOrCreate('menuKbCovered', this.cmdkOpen || this.shortcutsOpen)
+    if (this.cmdkOpen || this.shortcutsOpen) { this.noteDialogOpening() }
+    this.restoreFocusAfterDialogs()
+  }
+
+  /** POL5:设置层由 AppStorage 开 / 关(工具栏齿轮 / ⋯ 菜单 / 命令面板 / 它自己的关闭钮 / Esc 层栈), 与上面两个面板同一条路 */
+  private onSettingsOpenChange(): void {
+    if (this.settingsOpen) { this.noteDialogOpening() }
+    this.restoreFocusAfterDialogs()
+  }
+
+  /** POL5(Windows ui/dialog.ts useDialogFocus:打开时记住出发元素):这一串对话框的第一个打开之前, 哪个输入框拿着焦点就记下
+   *  (面板切到设置时那笔记账留着);再让输入区 / 侧栏搜索框退出编辑态把焦点让出来 —— 聚焦中的输入框不会被新节点的 defaultFocus
+   *  抢走(取证机 2027-01-01 23:05 实测:Ctrl+K 之后打的字进了面板背后的输入区, Esc 也先被输入框吃掉)。 */
+  private noteDialogOpening(): void {
+    if (this.focusBack === '') {
+      this.focusBack = focusBackTarget(AppStorage.get<boolean>('composerFocused') === true, AppStorage.get<boolean>('sbSearchFocused') === true)
+    }
+    AppStorage.setOrCreate('inputHandoffRev', (AppStorage.get<number>('inputHandoffRev') ?? 0) + 1)
+  }
+
+  /** POL5(useDialogFocus:关闭时把焦点还回去):三个对话框全关了才还;还焦推迟一拍(面板刚拆, 节点下一帧才让得出),
+   *  到那一拍又开着别的对话框(命令面板 →「打开设置」)就先不还, 记账留给最后关的那个。 */
+  private restoreFocusAfterDialogs(): void {
+    if (this.focusBack === '' || this.focusRestorePending) { return }
+    if (!dialogsClosed(this.cmdkOpen, this.shortcutsOpen, this.settingsOpen)) { return }
+    this.focusRestorePending = true
+    const target = this.focusBack
+    setTimeout((): void => {
+      this.focusRestorePending = false
+      if (target !== this.focusBack || !dialogsClosed(this.cmdkOpen, this.shortcutsOpen, this.settingsOpen)) { return }
+      this.focusBack = ''
+      const id = focusBackId(target)
+      if (id === '') { return }
+      try { focusControl.requestFocus(id) } catch (e) { /* 忽略 */ }
+    }, 30)
   }
 
   private anyModal(): boolean {
@@ -664,11 +851,15 @@ struct Index {
     this.shortcutsOpen = true
   }
 
-  /** O3-8(Windows panels.css settings-panel height min(720px, 90vh))。
-   *  FIX-31: 90vh 的 vh 是整个窗口高(工具栏 52 + 三栏区), winH 只是三栏区实高 → 加回工具栏;
-   *  1160×696 时 = min(720, round(696×0.9)) = 626, 与 Windows 顶 35 / 底 661 一致(旧值 580)。 */
+  /** POL1b(Windows panels.css .settings-panel: height auto + max-height calc(100vh - 64px)):面板高度 = 页头 + 内容实高
+   *  (SettingsPage 经 AppStorage 报来),封顶窗口高 − 64;内容还没量到(刚打开的头一帧)先用封顶值,量到后立刻收回来。
+   *  历史:O3-8 / FIX-31 曾是 min(720, round((winH + 工具栏 52) × 0.9)) —— vh 是整个窗口高, winH 只是三栏区实高。 */
   private sheetH(): number {
-    return Math.min(720, Math.round((this.winH + Metrics.toolbarH) * 0.9))
+    const max = Math.round(this.winH + Metrics.toolbarH - 64)
+    if (this.sheetInnerH > 0) {
+      return Math.min(max, this.sheetInnerH)
+    }
+    return max
   }
 
   /** FIX-31: 面板顶部 y = 以整个窗口高(工具栏 + 三栏区)居中 → 1160×696 时 35。
@@ -703,14 +894,12 @@ struct Index {
    *  服务端列表刷新(整表替换)后本地占位行自然消失(Windows refreshSessions(null) 同)。
    *  不再发 sbKeyReq 'new'(非空 activeId 经 @Link 正常触发 Sidebar.onActiveChanged → publishTitle)。 */
   private newSessionLayer(): void {
-    const id = newLocalSessionId(Date.now())
-    this.activeId = id
-    this.store.startSse(id)
+    // POL1d:id 的生成、开流、发信号都在 store.openLocalSession(空状态下直接发送走的是同一个函数、同一个 id)
+    this.activeId = this.store.openLocalSession()
     if (this.drawerOpen) {
       this.drawerOpen = false
     }
-    AppStorage.setOrCreate('openSessionReq', id)
-    AppStorage.setOrCreate('openSessionRev', (AppStorage.get<number>('openSessionRev') ?? 0) + 1)
+    // openSession 信号已由 openLocalSession 发过(onSessionOpened 与上面的赋值是同一个 id), 这里不再发第二遍
   }
 
   /** 检查器开合 + 切页签(命令面板 tab:<id>; Windows setDockOpen(true) + setDockTab) */
@@ -794,6 +983,19 @@ struct Index {
       this.sbKeyReq = 'focus'; this.sbKeyRev++
     }
     return true
+  }
+
+  /** POL5b:Composer 拦下的 Ctrl+/ / Ctrl+,(输入区聚焦时这两个组合不走 onKeyEvent,见 model/FocusHandoff.ets chordInsertHotkey)。
+   *  开关规则与 onRootKey 里那两行一字不差:快捷键面板自身切换;设置开着时 Ctrl+, = 关(须在 modal 拦截之前),别的浮层开着时忽略,
+   *  否则关掉全部浮层再开设置。 */
+  private onInsertHotkey(): void {
+    const h: string = AppStorage.get<string>('insertHotkey') ?? ''
+    if (h === 'shortcuts') { if (this.shortcutsOpen) { this.shortcutsOpen = false } else { this.openShortcuts() }; return }
+    if (h !== 'settings') { return }
+    if (this.settingsOpen) { AppStorage.setOrCreate('settingsOpen', false); return }
+    if (this.anyModal()) { return }
+    this.closeAllLayers()
+    this.openSettingsLayer()
   }
 
   build() {
@@ -959,6 +1161,7 @@ struct Index {
         menuW: 264,
         originX: 144,
         winW: this.winW,
+        maxH: this.menuRoomH(Metrics.toolbarH - 2),   // POL4: 工作区多了菜单里能滚
         focusId: 'mk-ws', returnFocusId: 'tip-ws', onClose: () => { this.closeMenus() }   // LOC-F3l:键盘导航;关掉后焦点回到 ▾ 钮
       })
         .position({ x: 144, y: Metrics.toolbarH - 2 })   // O3-17: Windows ws 菜单 left = ▾ 钮左缘 144(首项 x 149)
@@ -973,6 +1176,7 @@ struct Index {
         menuW: 200,
         originX: this.docMenuX,
         winW: this.winW,
+        maxH: this.menuRoomH(42),
         focusId: 'mk-doc', returnFocusId: 'tip-doc', onClose: () => { this.closeMenus() }   // LOC-F3l:键盘导航;关掉后焦点回到文档菜单钮
       })
         // Windows placeFloating: top = 钮底(16+20) + offset 6 = 42(doc 钮 20 高, 非 36 高的图标钮)
@@ -991,7 +1195,7 @@ struct Index {
     }
     // FIX-12(①): 侧栏工作区菜单(同款裁切: 右缘 370 > 侧栏 264 被中栏盖住)—— 铺到中栏之上, 锚点 (8, 88) 不变
     if (this.sideWsOpen) {
-      AppMenu({ items: this.sideWsItems, signalKey: 'wsSideReq', menuW: 264, focusId: 'mk-side-ws', onClose: () => { this.closeMenus() } })   // LOC-F3l:键盘导航
+      AppMenu({ items: this.sideWsItems, signalKey: 'wsSideReq', menuW: 264, maxH: this.sideWsPlace.maxH, focusId: 'mk-side-ws', onClose: () => { this.closeMenus() } })   // LOC-F3l:键盘导航;POL4:可用高度来自定位结果
         .position({ x: this.sideWsPlace.left, y: this.sideWsPlace.top })
         .zIndex(200)
         .id('p-menu-workspace')   // O3-13 parity: 侧栏工作区行菜单(与工具栏 ws 菜单同一区域 id, 同一时刻只开一个)
@@ -1004,6 +1208,7 @@ struct Index {
         menuW: 260,
         originX: this.winW - 420,
         winW: this.winW,
+        maxH: this.menuRoomH(46),
         focusId: 'mk-model', returnFocusId: 'tip-model', onClose: () => { this.closeMenus() }   // LOC-F3l:键盘导航;关掉后焦点回到模型钮
       })
         // O3-17: Windows 模型钮 [x,12,w,28] 底 40 + offset 6 = 46(首项 51); 非 36 高图标钮
@@ -1045,6 +1250,7 @@ struct Index {
         menuW: 200,   // FIX-6: Windows ⋯ 菜单无 minWidth → ui.css min-width 200; 右缘 winW-22 不变
         originX: this.winW - 222,
         winW: this.winW,
+        maxH: this.menuRoomH(Metrics.toolbarH - 2),
         subHostKey: 'moreSub',   // FIX-8(④): 子菜单由本页渲染(翻左 = 负偏移, Stack 内被裁)
         focusId: 'mk-more', returnFocusId: 'tip-more', onClose: () => { this.closeMenus() }   // LOC-F3l:键盘导航;关掉后焦点回到 ⋯ 钮
       })
@@ -1113,6 +1319,25 @@ struct Index {
         }
         .width('100%')
         .justifyContent(FlexAlign.End)
+        // POL1a(Windows app.css .runtime-guide-details):动作行下面一行「详情」(callout、强调色文字、靠左、无标记), 默认收起;
+        //   点开才看得到「自动识别连的是哪里 / 手动指定去哪里填」(callout 12、行高 1.5、次要文字色)。展开时卡向下长, 按钮不挪
+        Text(this.L('guide.details'))
+          .fontSize(Metrics.fontCallout)
+          .fontColor(this.tc(Th.c.accentText))
+          .width('100%')
+          .margin({ top: 12 })
+          .opacity(this.themeRev >= 0 ? 1 : 1)
+          .focusable(true)
+          .onClick(() => { this.guideDetailOpen = !this.guideDetailOpen })
+        if (this.guideDetailOpen) {
+          Text(this.L('guide.detailsText'))
+            .fontSize(Metrics.fontCallout)
+            .lineHeight(Math.round(Metrics.fontCallout * 1.5))
+            .fontColor(this.tc(Th.c.label2))
+            .width('100%')
+            .margin({ top: 4 })
+            .opacity(this.themeRev >= 0 ? 1 : 1)
+        }
       }
       .width(520)
       .padding({ top: 22, left: 24, bottom: 22, right: 24 })
@@ -1122,6 +1347,20 @@ struct Index {
       .position({ x: (this.winW - 520) / 2, y: (this.winH - 220) / 2 })
       .zIndex(91)
       .transition(TransitionEffect.OPACITY.animation({ duration: Th.dur(Motion.base), curve: Motion.ease }))
+    }
+    // ---- OUPD1(OH-B1 A4): 有新版 → 「复制一行安装命令」对话框(整窗遮罩 + 居中卡, components/UpdateDialog.ets);
+    //      层级: 引导卡 / 设置 / 向导 / 菜单(≤ 200)之上, Toast(220)/ Tooltip(230)之下 ----
+    if (this.updOpen) {
+      UpdateDialog({
+        tag: this.updTag, current: this.updCur, repo: this.updRepo, locale: this.locale, winW: this.winW,
+        busy: this.updBusy,
+        onDownload: (): void => { this.onUpdDownload() },
+        onCopy: (): void => { this.onUpdCopy() },
+        onOpenTerminal: (): void => { this.onUpdOpenTerminal() },
+        onOpenRelease: (): void => { this.onUpdOpenRelease() },
+        onLater: (): void => { this.updOpen = false }
+      })
+        .zIndex(215)
     }
     // ---- v7 O3-7 F4 命令面板(Ctrl+K)/ F5 快捷键面板(Ctrl+/)(Windows CommandPalette.tsx; z100) ----
     if (this.cmdkOpen) {
@@ -1280,6 +1519,11 @@ struct Index {
     return [a, b, this.sep('doc-sep'), c]
   }
 
+  /** POL4: 工具栏菜单的可用高度 = 根 Stack 的高(winH + 工具栏)− 菜单顶边 − 下沿留 8(AppMenu.maxH:内容比它高时菜单里能滚) */
+  private menuRoomH(top: number): number {
+    return this.winH + Metrics.toolbarH - top - 8
+  }
+
   /** B2 ▾ 工作区菜单(Windows App.tsx wsEntries L608-619): 头「选择工作区」/ 每项 name(当前 folder-open+✓, 其它 folder; meta=path) / sep / 添加工作区… plus */
   private wsItemsForMenu(): MenuItem[] {
     const list: MenuItem[] = []
@@ -1293,7 +1537,10 @@ struct Index {
         const m = this.mk('ws:' + w.id, w.name)
         m.checked = cur
         m.icon = cur ? 'folder-open' : 'folder'
-        m.meta = w.path
+        m.meta = whereOfPath(w.path)   // POL2/POL3: 与文件页的菜单同一规则 —— 路径放得下就全显示, 放不下只显示所在位置的结尾
+        // POL3: 行尾「移除」叉(网页版 .wsx 同款); 当前工作区那行照画但禁用(内核拒删当前工作区)
+        m.removeAria = cur ? this.L('dock.wsRemoveOff') : this.L('dock.wsRemoveAria').replace('{n}', w.name)
+        m.removeOff = cur
         list.push(m)
       }
     }

@@ -352,7 +352,8 @@ test('Index.inspMerged(原文转译):与 Toolbar 用同一份规矩、同一个�
 });
 
 test('Index.ets 写法:⋯ 菜单在检查器并进去时多一项(同文案、同动作、同快捷键), 点了走 toggle-inspector;内容区尺寸变化通知 EntryAbility', () => {
-  assert.equal(hits(idx, "toolbarMenuOwnsPick, runBusy } from '../model/ToolbarBiz'\n"), 1);
+  // OUPD1 起这一行 import 多了几个名字(GITHUB_REPO / installCommand …);只钉「这两个名字在、来自 ToolbarBiz」
+  assert.equal(hits(idx, /import \{[^}]*\btoolbarMenuOwnsPick, runBusy\b[^}]*\} from '\.\.\/model\/ToolbarBiz'\n/), 1);
   assert.equal(hits(idx, "import { YieldFullLevel, yieldLevel, inspectorMerged } from '../model/ToolbarYield'\n"), 1);
   const more = braces(idx, '\n  private moreItems(): MenuItem[] {', 'Index.ets');
   const item = "this.mk('toggle-inspector', this.L(this.dockOpen ? 'tb.collapseDock' : 'tb.expandDock')); i.icon = 'panel-right'; i.shortcut = 'Ctrl+Alt+I'";

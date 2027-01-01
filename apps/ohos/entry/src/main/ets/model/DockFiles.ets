@@ -34,6 +34,30 @@ export function dockTabs(): DockTabDef[] {
 }
 
 /** 工作区名 = 路径末段(Windows App.tsx L504) */
+/** POL2(2027-01-01): 工作区菜单里路径一栏显示什么。放得下(≤ max 个字符)就显示整个路径; 放不下就只显示「所在位置」—— 去掉最后一级目录
+ *  (那一行左边已经写着名字了)的上级路径的结尾, 开头一个省略号, 总共不超过 max 个字符:
+ *  '/data/local/home/demo-ws' → '…/local/home'; '/data/service/…/Documents/demo-picked' → '…/Documents'; 'C:/demo' → 'C:/demo'。
+ *  在分隔符处断开(整级目录), 不从目录名中间断; 只有一级目录就超过上限时才按字符硬截。
+ *  截断放在文字这一层而不是交给省略号: 省略号砍的是结尾, 一列工作区的路径开头都一样, 砍掉结尾就分不出来。2027-01-01 真机实测
+ *  (264 宽的菜单里这一栏最宽 88px、12px 字号约 6px 一个字符; 按 28 个字符截过一次, 仍被省略号再砍一刀) —— 给 13 个字符。 */
+export function whereOfPath(p: string, max: number = 13): string {
+  if (p.length <= max) {
+    return p
+  }
+  const cut = p.lastIndexOf('/')
+  const parent: string = cut > 0 ? p.slice(0, cut) : p
+  if (parent.length + 1 <= max) {
+    return '…' + parent
+  }
+  // 从某个分隔符开始、放得下的最长一段(整级目录); 开头那个分隔符(索引 0)不算 —— 从它开始的整条放不下才走到这里
+  for (let i = 1; i < parent.length; i++) {
+    if (parent.charCodeAt(i) === 47 && parent.length - i <= max - 1) {
+      return '…' + parent.slice(i)
+    }
+  }
+  return '…' + parent.slice(parent.length - (max - 1))
+}
+
 export function wsNameOf(path: string): string {
   const segs = path.split(/[\\/]/).filter(Boolean)
   return segs.length > 0 ? segs[segs.length - 1] : path

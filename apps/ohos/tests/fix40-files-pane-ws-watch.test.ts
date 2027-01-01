@@ -48,12 +48,12 @@ test('LOC-3F ②: onWsCurrent 先比上一次 id, 没变直接返回(同值重�
   assert.match(afterGuard, /this\.ensureLoaded\(\)/, 'reload via ensureLoaded');
 });
 
-test('LOC-3F ③: 重载条件与 Windows 一致 —— host 没就绪不发请求(ensureLoaded 首行守卫), 就绪后 loadFs(\'\') 由 onHostReady 补', () => {
+test('LOC-3F ③: 重载条件与 Windows 一致 —— host 没就绪不发请求(ensureLoaded 首行守卫), 就绪后从工作区根开始由 onHostReady 补', () => {
   assert.match(pane, /private onHostReady\(\): void \{\s*this\.ensureLoaded\(\)\s*\}/, 'onHostReady → ensureLoaded');
   const ens = pane.match(/ensureLoaded\(\): void \{([\s\S]*?)\n  \}/);
   assert.ok(ens, 'ensureLoaded body');
   assert.match(ens![1], /^\s*if \(!this\.hostReady\) \{\s*return\s*\}/, 'ensureLoaded bails out when host is not ready (first statement)');
-  assert.match(ens![1], /if \(this\.fsData === null\) \{\s*this\.loadFs\(''\)/, 'fsData null → loadFs(root)');
+  assert.match(ens![1], /if \(this\.fsData === null\) \{\s*this\.loadFs\(this\.wsRootPath\(\)\)/, 'fsData null → loadFs(当前工作区的根; POL2 2027-01-01 起不再列文件系统根)');
   // onWsCurrent 里不直接发 loadFs(''), 一律走 ensureLoaded 的 host 守卫
   const onWs = pane.match(/private onWsCurrent\(\): void \{([\s\S]*?)\n  \}/)![1];
   assert.doesNotMatch(onWs, /loadFs\(|getJson\(/, 'no direct request in onWsCurrent');

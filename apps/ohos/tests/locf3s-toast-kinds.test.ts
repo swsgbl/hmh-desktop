@@ -200,7 +200,12 @@ const PINS: Array<[string, RegExp, string]> = [
   ['pages/Sidebar.ets', /this\.showToast\(this\.L\(key\)\.replace\('\{id\}', id\), 'success'\)/, '归档 / 移到回收站: success(LOC-F3r)'],
   ['pages/Index.ets', /this\.showToast\(this\.L\('tb\.upToDate'\)\.replace\('\{v\}', cur\), 'info'\)/, '已是最新版本: info(Windows App.tsx L748)'],
   ['pages/Index.ets', /this\.showToast\(this\.L\('tb\.updateFail'\), 'error'\)/, '检查更新失败: error'],
-  ['pages/Index.ets', /toast\(text, 'info', 4000, action, actionReq\)/, '带动作的提示条: 走 toast()'],
+  // OUPD1(2026-12-31):有新版不再用带动作的提示条 —— 直接弹「复制安装命令」的对话框(这个平台没有应用内装包的接口);
+  //   2027-01-01 精简:连那一句提示也不弹了(对话框标题带新版本号、正文带当前版本号, 提示条叠在它上面是重复的)
+  ['pages/Index.ets', /this\.updCur = cur\n\s+this\.updOpen = true/, '有新版: 直接开对话框'],
+  ['pages/Index.ets', /this\.updCur = cur\n\s+this\.updOpen = true[\s\S]*?this\.showToast\(this\.L\('tb\.upToDate'\)/, '有新版那一条路上没有提示条(只有「已是最新版本」那一支弹)'],
+  ['pages/Index.ets', /if \(this\.updOpen\) \{ want\.push\('upd'\) \}\n[\s\S]*?else if \(id === 'upd'\) \{ this\.updOpen = false \}/, 'Esc 层栈里有更新对话框这一层(Esc 先关它)'],
+  ['pages/Index.ets', /\bUpdateDialog\(\{/, '更新对话框画在根层'],
   ['components/GroupCell.ets', /import \{ toast \} from '\.\/Toast'/, '导入 toast'],
   ['components/GroupCell.ets', /toast\(ok \? this\.L\('dock\.copiedPrefix'\) \+ this\.text : this\.L\('dock\.copyFailed'\), ok \? 'success' : 'error', ok \? 2500 : 4000\)/, '检查器里复制: 成功 success 2.5 秒 / 失败 error 4 秒(Windows Inspector.tsx L89-90)'],
   ['components/FilesPane.ets', /import \{ toast \} from '\.\/Toast'/, '导入 toast'],

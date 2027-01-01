@@ -59,7 +59,10 @@ test('文字输入区:字体 13、行高 20、内边距 12 2、最小 44 最大 
   assert.equal(metric('fontBody'), 13, 'body = 13');
   assert.equal(count('fontProse'), 0, '文件里不再有 prose 字号(原先是 15)');
   // 占位文字在这个平台上不跟输入框的字号(有自己的默认字号, 比 13 大):要单独写, 否则英文占位在 416 宽里折成两行(取证机 2026-12-12 实测)
-  assert.ok(ta.includes('.placeholderColor(this.tc(Th.c.label3))\n              .placeholderFont({ size: Metrics.fontBody })\n              .caretColor(this.tc(Th.c.accent))\n              .backgroundColor(Color.Transparent)\n              .enabled(!this.noSession)'), '占位文字与输入文字同字号');
+  assert.ok(ta.includes('.placeholderColor(this.tc(Th.c.label3))\n              .placeholderFont({ size: Metrics.fontBody })\n              .caretColor(this.tc(Th.c.accent))\n              .backgroundColor(Color.Transparent)'), '占位文字与输入文字同字号');
+  // POL1d(2027-01-01, Windows 58d9266): 没有会话时输入框照常可输入、发送即新建会话 —— 不再禁用、不再压淡(「+」附件钮仍禁用, 见 locf3h-icons)
+  assert.equal(ta.includes('.enabled(!this.noSession)'), false, '无会话时输入框不再禁用');
+  assert.equal(ta.includes('.opacity(this.noSession ? 0.5 : 1)'), false, '无会话时输入框不再压淡');
   assert.ok(ta.includes('.padding({ left: 2, right: 2, top: 12, bottom: 12 })'), '内边距 12 2');
   assert.ok(ta.includes('.constraintSize({ minHeight: 44, maxHeight: 200 })'), '最小 44、最大 200');
   assert.ok(ta.includes('.layoutWeight(1)'), '占满「+」与发送钮之间');

@@ -9,9 +9,10 @@ import { AppStore } from '../model/AppStore'
 import { isLocalKernelUrl, pickDirectoryPath, addWorkspaceByPath } from '../model/PickDir'
 import { guardSessionsResp, shouldRefetchOnHost, adoptRefresh, adoptAppend, adoptStaleError } from '../model/Guards'
 import { SessionInfo, WorkspacesResp, WorkspaceInfo, WsUseReq } from '../model/Types'
-import { AppMenu, MenuItem } from '../components/Menu'
+import { AppMenu, MenuItem, MENU_REMOVE_PREFIX } from '../components/Menu'
 import { MotionSpinner } from '../components/MotionSpinner'
-import { SessionRow, SessionGroup, groupKey, applyFilter, groupByWorkspace, toggleGroup, wsGroupName, rowTime, wsMenuEntries, withLocalPlaceholder, sessCount, withNewSessionRow, withSessionTitle, withRenameTitles } from '../model/SessionList'
+import { SessionRow, SessionGroup, groupKey, applyFilter, groupByWorkspace, toggleGroup, wsGroupName, rowTime, wsMenuEntries, withLocalPlaceholder, sessCount, wsRemoveErrorKey, withNewSessionRow, withSessionTitle, withRenameTitles } from '../model/SessionList'
+import { whereOfPath } from '../model/DockFiles'
 import { RenameOutcome } from '../model/RenameDefer'
 import { ROOT_DOWN_X, ROOT_DOWN_Y, pressInside } from '../model/RootDown'
 import { t } from '../model/I18n'
@@ -80,6 +81,9 @@ export struct Sidebar {
   // v7 O3-2: 工具栏 ▾ 工作区菜单(由 Index 渲染)选中 → 这里执行切换(与侧栏 ws 菜单同 doUseWs)
   @StorageProp('wsUseReq') wsUseReq: string = ''
   @StorageProp('wsUseRev') @Watch('onWsUse') wsUseRev: number = 0
+  /** POL3: 工作区行尾「移除」叉(工具栏 ▾ / 文件页的菜单发 wsRemoveReq; 侧栏自己的菜单直接调 doRemoveWs)→ 这里执行 */
+  @StorageProp('wsRemoveReq') wsRemoveReq: string = ''
+  @StorageProp('wsRemoveRev') @Watch('onWsRemove') wsRemoveRev: number = 0
   /** LOC-3 D-14: 中栏「+」选择文件夹添加了工作区 → 重拉工作区列表(Windows refreshWorkspaces) */
   @StorageProp('wsReloadRev') @Watch('onWsReload') wsReloadRev: number = 0
   // v7 O3-2 B4: 工具栏标题旁文档菜单(重命名/导出/归档)作用于当前会话 → 复用本组件既有执行链
@@ -96,6 +100,9 @@ export struct Sidebar {
   private searchPressY: number = -1
   /** LOC-F3w3:没拿着焦点时来了 Ctrl+F —— 等拿到焦点那一刻再全选(见 searchFocusAndSelect) */
   private searchSelectOnFocus: boolean = false
+  /** POL5(model/FocusHandoff.ets):Index 打开对话框(命令面板 / 快捷键面板 / 设置)时把 'inputHandoffRev' 加一 →
+   *  搜索框退出编辑态, 把焦点让出来(控制器的 stopEditing, 同点到框外让输入框失焦的那条路);焦点回不回来由 Index 按 'sbSearchFocused' 决定。 */
+  @StorageProp('inputHandoffRev') @Watch('onInputHandoff') handoffRev: number = 0
   @State ctxForId: string = ''
   @State ctxX: number = 0
   @State ctxY: number = 0
@@ -212,6 +219,14 @@ export struct Sidebar {
     }
   }
 
+  /** POL3: 工具栏 ▾ / 文件页菜单里点了工作区行尾的「移除」叉 */
+  private onWsRemove(): void {
+    const id = this.wsRemoveReq
+    if (id !== '') {
+      this.doRemoveWs(id)
+    }
+  }
+
   private onWsReload(): void {
     this.refreshWs()
   }
@@ -241,6 +256,14 @@ export struct Sidebar {
   private onWsSide(): void {
     const v = this.wsSideReq
     this.wsMenuOpen = false
+    if (v.startsWith(MENU_REMOVE_PREFIX)) {
+      // POL3: 行尾「移除」叉(项 id = ws:<id>)
+      const rid = v.slice(MENU_REMOVE_PREFIX.length)
+      if (rid.startsWith('ws:') && rid.length > 3) {
+        this.doRemoveWs(rid.slice(3))
+      }
+      return
+    }
     if (v === 'add') {
       void this.addWorkspaceByPick()
       return
@@ -256,11 +279,13 @@ export struct Sidebar {
   /** v7 O3-3: 侧栏工作区菜单项(= Windows wsEntries App.tsx L608-619 = Index.wsItemsForMenu): 标题 / 工作区(folder|folder-open, 当前 ✓, meta=path) / sep / 添加工作区… plus */
   private wsSideItems(): MenuItem[] {
     const list: MenuItem[] = []
-    const es = wsMenuEntries(this.wsData.items, this.wsData.current, this.L('tb.wsPick'), this.L('tb.wsAdd'))
+    const es = wsMenuEntries(this.wsData.items, this.wsData.current, this.L('tb.wsPick'), this.L('tb.wsAdd'),
+      this.L('dock.wsRemoveAria'), this.L('dock.wsRemoveOff'))
     for (let i = 0; i < es.length; i++) {
       const e = es[i]
       const m = new MenuItem()
-      m.id = e.id; m.label = e.label; m.checked = e.checked; m.icon = e.icon; m.meta = e.meta
+      m.id = e.id; m.label = e.label; m.checked = e.checked; m.icon = e.icon; m.meta = whereOfPath(e.meta)   // POL2/POL3: 所在位置(与文件页 / 工具栏同一规则)
+      m.removeAria = e.removeAria; m.removeOff = e.removeOff
       if (e.kind === 'label') { m.disabled = true; m.isLabel = true }   // FIX-4(3): 标题行 = Windows .menu-label
       if (e.kind === 'separator') { m.separatorAbove = true; m.disabled = true }
       list.push(m)
@@ -520,7 +545,8 @@ export struct Sidebar {
       .onClick(() => {
         tipHide()
         this.wsMenuOpen = !this.wsMenuOpen
-        if (this.wsMenuOpen) { this.publishWs() }
+        // POL3: 打开时重拉一次工作区列表(别处刚加的 / 刚移除的不等下一次会话刷新; 与工具栏 ▾ / 文件页同一个做法)
+        if (this.wsMenuOpen) { this.publishWs(); this.refreshWs() }
       })
 
       // ---- v7 O3-3: 工作区菜单 = Windows wsEntries(App.tsx L608-619), 与工具栏 ▾ 同结构(AppMenu):
@@ -863,6 +889,11 @@ export struct Sidebar {
     }, 0)
   }
 
+  /** POL5:Index 打开了对话框 → 搜索框退出编辑态(没拿着焦点时这一下什么都不发生) */
+  private onInputHandoff(): void {
+    try { this.searchCtl.stopEditing() } catch (e) { /* 忽略 */ }
+  }
+
   /** LOC-F3w3:Ctrl+F 聚焦搜索框并全选(Windows: focus + select())。已经拿着焦点 → 立刻全选(再 requestFocus 不会触发 onFocus);
    *  没拿着 → 记下, 等拿到焦点那一刻再全选(searchOnFocus):焦点要下一帧才到, 紧跟着的全选不生效、光标停在末尾
    *  (LOC-F3w2 量到的; 2026-12-19 取证机上点别处失焦之后又量到一次:Ctrl+F 再打字, 字接在了后面)。
@@ -1011,6 +1042,8 @@ export struct Sidebar {
       AppStorage.setOrCreate('wsName', nm)
       AppStorage.setOrCreate('wsRev', (AppStorage.get<number>('wsRev') ?? 0) + 1)
       this.publishTitle()
+      // POL3: 菜单开着的时候列表重拉过(打开时就重拉一次)→ 新列表再发一遍给根层渲染的菜单, 它的行数与定位跟着新
+      if (this.wsMenuOpen) { this.publishWs() }
     } catch (e) {
       // 真实内核不可达: ▾ 仍可用(空表), 不报错
       AppStorage.setOrCreate('wsLoaded', true)
@@ -1033,6 +1066,36 @@ export struct Sidebar {
       if (adoptStaleError(my, this.refreshSeq)) {
         this.errMsg = this.errText(e)
       }
+    }
+  }
+
+  /** POL3: 从列表移除工作区(网页版 .wsx 同款): POST /api/workspaces/delete → 用回执里的新列表发布(三个菜单 / 文件页 / 标题都读它)。
+   *  只动列表: 磁盘上的文件与归在这个工作区下的会话都不删(想再用, 再添加一次就行)。当前工作区与最后一个工作区内核拒删 → 中文说明。 */
+  private async doRemoveWs(id: string): Promise<void> {
+    let name = id
+    for (let i = 0; i < this.wsData.items.length; i++) {
+      if (this.wsData.items[i].id === id) {
+        name = this.wsData.items[i].name
+      }
+    }
+    try {
+      const resp = await this.store.api().postJson<Object>('/api/workspaces/delete', { id: id } as WsUseReq)
+      const d = resp as Record<string, Object>
+      const rawItems = d['items']
+      const items: WorkspaceInfo[] = []
+      if (rawItems instanceof Array) {
+        for (let i = 0; i < rawItems.length; i++) {
+          const w = rawItems[i] as Record<string, Object>
+          items.push({ id: w['id'] as string, name: w['name'] as string, path: w['path'] as string } as WorkspaceInfo)
+        }
+      }
+      this.wsData = { current: this.wsData.current, items: items } as WorkspacesResp
+      AppStorage.setOrCreate('wsItems', items)
+      AppStorage.setOrCreate('wsRev', (AppStorage.get<number>('wsRev') ?? 0) + 1)
+      toast(this.L('dock.wsRemoved').replace('{n}', name), 'success')
+    } catch (e) {
+      const key = wsRemoveErrorKey(this.errText(e))
+      this.errMsg = key === '' ? this.errText(e) : this.L(key)
     }
   }
 

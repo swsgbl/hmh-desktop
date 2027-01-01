@@ -76,6 +76,8 @@ input, textarea, .turn-text, .turn-code, .tool-io, .err-meta, .logs-list { user-
 .btn.danger:hover:not(:disabled) { filter: brightness(1.08); box-shadow: none; }
 .btn.danger:active:not(:disabled) { filter: brightness(0.9); box-shadow: none; }
 .btn:disabled { opacity: 0.4; }
+/* 禁用的主按钮去掉强调色底,与禁用的 bordered 按钮同一个样子(蓝底降透明度看着仍像能点) */
+.btn.primary:disabled { background: var(--hmh-bg-elevated); color: var(--hmh-label); border-color: var(--hmh-border); box-shadow: var(--hmh-shadow-sm); }
 .btn.sm { min-height: var(--hmh-control-h-sm); padding: 0 8px; border-radius: var(--hmh-radius-6); font: var(--hmh-text-callout); }
 
 /* 命中区 36×36(PR#4 纪律),视觉 28×28 */
@@ -245,7 +247,7 @@ input, textarea, .turn-text, .turn-code, .tool-io, .err-meta, .logs-list { user-
 /* ---- §5.7 列表行(侧栏会话行):行高 28 / 圆角 6 / 单行;选中 = accent 底白字;失焦 = 未强调 ---- */
 .session-row { display: flex; align-items: center; gap: 1px; height: var(--hmh-list-row-h); margin-left: 10px; border-radius: var(--hmh-radius-6); color: var(--hmh-label); }
 .session-row .session-item {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 4px 0 6px;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 8px 0 6px;
   border-radius: var(--hmh-radius-6); text-align: left; color: inherit;
   transition: background-color var(--hmh-dur-fast) var(--hmh-ease);
 }
@@ -382,6 +384,12 @@ html[data-window-active='false'] .session-row.active .session-item { background:
 .runtime-guide-text { font: var(--hmh-text-body); color: var(--hmh-label-secondary); line-height: 1.6; margin: 0 0 14px; }
 .runtime-guide-text code { font-family: var(--hmh-font-mono); color: var(--hmh-label); }
 .runtime-guide-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* 排查用的「详情」:默认收起,靠左放在按钮下面(macOS 对话框「显示详情」的位置);展开不挪动按钮 */
+.runtime-guide-details { margin-top: 12px; font: var(--hmh-text-callout); line-height: 1.5; color: var(--hmh-label-secondary); }
+.runtime-guide-details summary { cursor: default; list-style: none; color: var(--hmh-accent-text); }
+.runtime-guide-details summary::-webkit-details-marker { display: none; }
+.runtime-guide-details[open] summary { margin-bottom: 4px; }
+.runtime-guide-details p { margin: 0; overflow-wrap: anywhere; }
 
 .empty-hint { color: var(--hmh-label-secondary); padding: var(--hmh-space-lg); font: var(--hmh-text-body); }
 

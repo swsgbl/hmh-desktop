@@ -102,33 +102,32 @@ test('FIX-18 在用值逐字对齐 Windows i18n.ts: 第 1-13 条 zh/en 期望值
     'stream.newChat': ['新建会话', 'New session'],
     // 3. host 状态值 / 工具栏(L388 / L930 hostNotConnected)
     'tb.hostOff': ['host 未连接', 'Host not connected'],
-    // 4. 输入框占位(L697); zh 不变
-    'comp.phNoSession': ['先新建会话(Ctrl+N)…', 'Create a session first (Ctrl+N)…'],
+    // 4. 输入框占位(L697) —— POL1d(2027-01-01)取消了: 没有会话时输入框照常可输入、发送即新建会话, comp.phNoSession 不再存在
     // 5. 演示模式选项注(L777) — 任务书写「configure later」, 以 Windows 原文为准
     'wiz.optDemoNote': ['假数据体验界面,稍后可从设置重新配置', 'Explore the UI with fake data; re-run setup later from Settings'],
     // 6. Provider 配置注(L792), 只把 ~/.hmharness 换成设备路径
     'wiz.configNote': ['发送任务前,runtime 需要至少一个可用的模型 Provider。密钥写入全局配置 /data/local/home/.hmharness(与 CLI 共享,界面只显示末四位)。',
       'The runtime needs at least one working model provider before sending tasks. Keys are written to the global config /data/local/home/.hmharness (shared with the CLI; only the last 4 chars are shown).'],
     // 7. 演示模式横幅(L736-737)
-    'guide.title': ['当前是演示模式(假数据)', 'You are in demo mode (fake data)'],
-    'guide.text': ['未自动找到 hmharness 运行时。安装过 hmharness(CLI)的机器通常会被自动识别;若未识别,请选择 hmharness 仓库里的 packages/web/src/desktop-host.ts。连接后与 CLI / TUI / 网页版共享全部配置、Provider 与会话历史。',
-      'No hmharness runtime was auto-detected. Machines with hmharness (CLI) installed are usually detected automatically; if not, pick packages/web/src/desktop-host.ts inside the hmharness repo. Once connected, configuration, providers and session history are shared with CLI / TUI / the web app.'],
+    'guide.title': ['没有找到 hmharness 运行时', 'hmharness runtime not found'],
+    'guide.text': ['HMH Desktop 需要 hmharness 运行时才能连接模型。装过 hmharness(CLI)的电脑通常会自动识别;没识别到时可以手动指定,或者先用演示模式看看界面。',
+      'HMH Desktop needs the hmharness runtime to connect to models. Computers with hmharness (CLI) installed are usually detected automatically; if yours was not, you can point to the runtime manually, or explore the interface in demo mode first.'],
     // 8. 文件面板「浏览」Toast — D-14 平台特有, Windows 无此场景; 自拟, 双语同义, 本机/远程都说得通, 不含开发用语
     'dock.browseHint': ['请在输入框填绝对路径后回车添加(连接远程内核时,要填电脑上的路径)。',
       'Type an absolute path and press Enter to add (with a remote kernel, use a path on the computer).'],
     // 9. 输入区脚注与占位(L727 / L699 / L700); zh 不变
     'comp.hint': ['Enter 发送 · Shift+Enter 换行', 'Enter to send · Shift+Enter for a new line'],
-    'comp.phEnterSend': ['描述目标(Enter 发送,Shift+Enter 换行)', 'Describe the goal (Enter to send, Shift+Enter for newline)'],
-    'comp.phCtrlEnter': ['描述目标(Enter 换行,Ctrl+Enter 发送)', 'Describe the goal (Enter for newline, Ctrl+Enter to send)'],
+    'comp.phEnterSend': ['描述你的目标…', 'Describe your goal…'],
+    'comp.phCtrlEnter': ['描述你的目标…', 'Describe your goal…'],
     // 10. 「+」菜单(L721-722)
     'comp.menuAt': ['引用工作区文件', 'Reference a workspace file'],
     'comp.menuUpload': ['上传文件', 'Upload files'],
     // 11. 检查器(L913-914 / L919 / L921 / L950 / L896 tabRepos)
-    'dock.hostState': ['host 状态', 'Host state'],
-    'dock.rtVer': ['runtime 版本', 'Runtime version'],
+    'dock.hostState': ['主机状态', 'Host state'],
+    'dock.rtVer': ['运行时版本', 'Runtime version'],
     'dock.noData': ['无数据', 'No data'],
-    'dock.overviewNote': ['工具轨迹默认折叠;证据缺失显示"无数据",不假填 0。',
-      'Tool traces are collapsed by default; missing evidence shows "No data", never a fake 0.'],
+    'dock.overviewNote': ['工具轨迹默认折叠;没有的内容显示为"无数据"。',
+      'Tool traces are folded by default; anything missing shows as "no data".'],
     'dock.logsEmpty': ['(暂无日志——跑一个任务后实时累积)', '(no logs yet — they accumulate as tasks run)'],
     'dock.tabRepo': ['仓库', 'Repos'],
     // 12. 向导(L756 / L758 / L797 / L761 / L796)

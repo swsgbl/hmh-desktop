@@ -1,11 +1,11 @@
 /**
- * 设置面板(蓝本 §5.13):窗内浮层面板(宽 600,高 min(720, 90vh),圆角 14,shadow-lg,轻遮罩);
+ * 设置面板(蓝本 §5.13):窗内浮层面板(宽 600,高度随内容、最高 = 窗口高 − 64,圆角 14,shadow-lg,轻遮罩);
  * 页头 = 图标页签条(通用 / 外观 / 内核 / 审批 / 模型服务 / 关于)+ 右上关闭;
  * 主体 = 分组底 + 白色单元格,行 = 左标签 body 13 / 右控件(分段 · 开关 · 弹出按钮 · 按钮);
- * 分组标题 body 13 semibold secondary、句首大写(不全大写)。主体可滚动——底部不再被窗口裁掉。
+ * 分组标题 body 13 semibold secondary、句首大写(不全大写)。主体可滚动——内容超出时在面板里滚,底部不再被窗口裁掉。
  * 不透明表面(sheet 层不给玻璃)。Esc / Ctrl+, 关闭。
  */
-import { useRef, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import type { ProviderSetupEvent, ProviderSetupState } from '@hmh-desktop/contracts';
 import type { BridgeState, MaterialStateDto, ProviderDetailDto } from '../bridge.ts';
 import type { Locale, Strings } from '../i18n.ts';
@@ -58,19 +58,21 @@ export interface SettingsPanelProps {
   /** 配置模型服务的表单状态(与向导共用;状态机在 contracts)。 */
   providerSetup: ProviderSetupState;
   dispatchProviderSetup: (e: ProviderSetupEvent) => void;
-  /** 「添加模型服务」被点开;一个服务商都没有时不管它,一律展开(用户是从「去配置」横幅进来的)。 */
+  /** 「添加模型服务」:展开表单;一个服务商都没有时不管它,一律展开(用户是从「去配置」横幅进来的)。 */
   providerAdding: boolean;
-  setProviderAdding: (on: boolean) => void;
+  addProvider: () => void;
   saveProvider: () => void;
   providerHint: string;
+  /** 每加一,配置表单的密钥框拿到焦点一次(KEY5:从「去配置」横幅进来时)。 */
+  providerFocusKey: number;
   appVersion: string;
   checkingUpdate: boolean;
   checkUpdate: () => void;
 }
 
-function Group({ heading, children }: { heading: string; children: ReactNode }): ReactElement {
+function Group({ heading, className, children }: { heading: string; className?: string | undefined; children: ReactNode }): ReactElement {
   return (
-    <div className="settings-group">
+    <div className={className === undefined ? 'settings-group' : `settings-group ${className}`}>
       <div className="settings-section">{heading}</div>
       <div className="settings-cell">{children}</div>
     </div>
@@ -90,10 +92,21 @@ export function SettingsPanel(p: SettingsPanelProps): ReactElement | null {
   const tabs = TABS.map((t) => ({ value: t.value, label: S[t.label], icon: t.icon }));
   useEscapeLayer(p.open, p.close);
   useDialogFocus(ref, p.open, () => ref.current?.querySelector<HTMLElement>('.sheet-tab.active') ?? null);
-  // 页签切换后把焦点落到新页签上(键盘连续操作);记录当前页签按钮
+  // 「添加模型服务」把表单展开的这一次:这一组滚进视野(顶部对到滚动区顶部,留 16 —— 见 .provider-add-group 的 scroll-margin)。
+  // 服务商列表长的时候表单画在按钮下面,只露出几像素。收起时不动;之后用户自己滚动也不打扰。
+  const wasAdding = useRef(false);
+  useEffect(() => {
+    if (p.providerAdding && !wasAdding.current) ref.current?.querySelector('.provider-add-group')?.scrollIntoView({ block: 'start' });
+    wasAdding.current = p.providerAdding;
+  }, [p.providerAdding]);
+  // 页签切换后把焦点落到新页签上(键盘连续操作);记录当前页签按钮。
+  // 这一帧里焦点已经落到别处(紧接着点开了「添加模型服务」,密钥框拿到了焦点)就不再抢回来:迟到的这一下只补没被接手的情况
   const onTabChange = (t: SettingsTab): void => {
+    const before = document.activeElement;
     p.setTab(t);
-    window.requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('.sheet-tab.active')?.focus({ preventScroll: true }));
+    window.requestAnimationFrame(() => {
+      if (document.activeElement === before) ref.current?.querySelector<HTMLElement>('.sheet-tab.active')?.focus({ preventScroll: true });
+    });
   };
   if (!p.open) return null;
   const real = p.state?.mode === 'real';
@@ -191,12 +204,12 @@ export function SettingsPanel(p: SettingsPanelProps): ReactElement | null {
                 {p.providers.length === 0 && <div className="settings-row"><span className="settings-k secondary">{S.noProvider}</span></div>}
               </Group>
               {p.providerAdding || p.providers.length === 0 ? (
-                <Group heading={S.setupAdd}>
-                  <ProviderSetup L={p.L} locale={p.locale} state={p.providerSetup} dispatch={p.dispatchProviderSetup} save={{ label: S.setupSave, run: p.saveProvider }} />
+                <Group heading={S.setupAdd} className="provider-add-group">
+                  <ProviderSetup L={p.L} locale={p.locale} state={p.providerSetup} dispatch={p.dispatchProviderSetup} focusKey={p.providerFocusKey} save={{ label: S.setupSave, run: p.saveProvider }} />
                 </Group>
               ) : (
                 <div className="provider-add-row">
-                  <button type="button" className="btn sm" data-testid="provider-add" onClick={() => p.setProviderAdding(true)}>
+                  <button type="button" className="btn sm" data-testid="provider-add" onClick={p.addProvider}>
                     <Icon name="plus" size={12} />{S.setupAdd}
                   </button>
                 </div>

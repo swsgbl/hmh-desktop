@@ -90,3 +90,33 @@ test('LOC-F3q SettingsPage.ets: 页头仍是两端对齐(高 52), 关闭钮的�
   assert.equal(hits(page, /\.height\(52\)\n\s+\.justifyContent\(FlexAlign\.SpaceBetween\)/), 1, '页头两端对齐');
   assert.equal(hits(page, /\.width\(Metrics\.iconBtnHit\)\n\s+\.height\(Metrics\.iconBtnHit\)\n\s+\.borderRadius\(Metrics\.radiusMd\)\n\s+\.id\('settings-close'\)/), 1, '关闭钮');
 });
+
+// ---- POL1b(深开鸿镜像, 2027-01-01): 设置面板高度随内容(Windows .settings-panel height auto + max-height calc(100vh - 64px)) ----
+//   取证机实测(VMware 那台, 应用内容区 1160×696): 「通用」页面板 254、「模型服务」页长到封顶 632, 切换时收缩 / 长高都对。
+type SheetHost = { winH: number; sheetInnerH: number; sheetH: () => number };
+const sheetJs = ts.transpileModule(`class T {\n${method(index, 'sheetH', 'Index.ets')}\n}`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+const SheetT = new Function('Metrics', `${sheetJs}\nreturn T;`)({ toolbarH: 52 }) as new () => SheetHost;
+const sheetAt = (winH: number, inner: number): number => {
+  const self = new SheetT();
+  self.winH = winH;
+  self.sheetInnerH = inner;
+  return self.sheetH();
+};
+
+test('POL1b Index.ets: 设置面板高度 = 页头 + 内容实高, 封顶窗口高 − 64; 没量到内容时用封顶值', () => {
+  assert.ok(index.includes("@StorageProp('settingsInnerH') sheetInnerH: number = 0"), '内容实高经 AppStorage 进来');
+  assert.equal(sheetAt(644, 0), 632, '没量到 → 封顶(696 − 64)');
+  assert.equal(sheetAt(644, 202), 202, '内容矮 → 面板就那么高');
+  assert.equal(sheetAt(644, 5000), 632, '内容高 → 封顶, 滚动区里滚');
+  assert.equal(sheetAt(748, 0), 736, '800 高的窗口: 封顶 736(旧公式是 720)');
+});
+
+test('POL1b SettingsPage.ets: 滚动区内容量到高度就报「页头 52 + 内容」', () => {
+  assert.ok(page.includes('const SHEET_HEAD_H: number = 52'), '页头实高常量(与上面钉住的页头 .height(52) 同值)');
+  const at = page.indexOf(".id('p-settings-' + this.tab)");
+  assert.ok(at >= 0, '内容列还在');
+  const tail = page.slice(at, at + 700);
+  assert.ok(tail.includes('.onAreaChange((_o: Area, n: Area): void => {'), '内容列挂了 onAreaChange');
+  assert.ok(tail.includes("AppStorage.setOrCreate('settingsInnerH', SHEET_HEAD_H + Math.round(h))"), '报的是页头 + 内容');
+  assert.ok(tail.includes('Number.isFinite(h) && h > 0'), 'NaN 守卫');
+});

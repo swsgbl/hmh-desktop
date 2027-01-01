@@ -399,7 +399,7 @@ export async function runW2Steps(ctx: StepContext): Promise<void> {
   });
 
   /* ========== 10. 设置面板:滚动到底 + 多种尺寸可达 ========== */
-  await step('设置面板(Ctrl+,):窗内浮层(宽 600 / 高 min(720,90vh) / 圆角 14)+ 6 个图标页签;全部分区主体可滚到底,末尾元素在 1440×900 与 1024×700 均可见可命中(关于 / 许可);Esc 关闭', async () => {
+  await step('设置面板(Ctrl+,):窗内浮层(宽 600 / 高度随内容、最高 = 窗口高 − 64 / 圆角 14)+ 6 个图标页签;全部分区主体可滚到底,末尾元素在 1440×900 与 1024×700 均可见可命中(关于 / 许可);Esc 关闭', async () => {
     const size0 = win.getSize();
     const w0 = size0[0] ?? 1280;
     const h0 = size0[1] ?? 800;
@@ -409,13 +409,17 @@ export async function runW2Steps(ctx: StepContext): Promise<void> {
         var s=document.querySelector('${SETTINGS}'); if(!s) return {ok:false, detail:'not open'};
         var tabs=s.querySelectorAll('[role="tab"]'), r=s.getBoundingClientRect(), cr=s.querySelector('[data-testid="settings-close"]').getBoundingClientRect();
         var labels=[].slice.call(tabs).map(function(t){ return t.getAttribute('aria-label')||''; });
+        // 高度随内容(POL1 9):内容装得下时面板底边 = 末尾元素底边 + 主体的下内边距 14;装不下时 = 窗口高 − 64,主体里滚
+        var body=s.querySelector('${SET_BODY}'), last=body ? body.lastElementChild : null, maxH=window.innerHeight-64;
+        var fits=!!body && body.scrollHeight<=body.clientHeight+1, gap=last ? r.bottom-last.getBoundingClientRect().bottom : -1;
+        var heightOk = Math.abs(r.height-maxH)<=1 || (fits && gap>=13 && gap<=15 && r.height<maxH-1);
         return { ok: s.getAttribute('role')==='dialog' && s.getAttribute('aria-modal')==='true' && tabs.length===6 && new Set(labels).size===6 && s.contains(document.activeElement)
-            && Math.round(r.width)===600 && Math.abs(r.height-Math.min(720, window.innerHeight*0.9))<=1 && getComputedStyle(s).borderTopLeftRadius==='14px'
+            && Math.round(r.width)===600 && heightOk && getComputedStyle(s).borderTopLeftRadius==='14px'
             && r.top>=0 && r.bottom<=window.innerHeight+0.5 && cr.left>=r.left && cr.right<=r.right && cr.top>=r.top && cr.bottom<=r.bottom,
-          detail: 'tabs='+tabs.length+' panel='+Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.top)+' vh='+window.innerHeight+' radius='+getComputedStyle(s).borderTopLeftRadius+' focusedIn='+s.contains(document.activeElement)};`, 5_000);
+          detail: 'tabs='+tabs.length+' panel='+Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.top)+' vh='+window.innerHeight+' (max '+maxH+' fits='+fits+' gap='+Math.round(gap)+' heightOk='+heightOk+')'+' radius='+getComputedStyle(s).borderTopLeftRadius+' focusedIn='+s.contains(document.activeElement)};`, 5_000);
       if (!opened[0]) { await esc(ctx); return opened; }
       /** 切到某页签、滚到底,返回末尾元素是否在可见区内且可命中。 */
-      const probe = async (tab: string): Promise<{ ok: boolean; scrolled: boolean; detail: string }> => {
+      const probe = async (tab: string): Promise<{ ok: boolean; scrolled: boolean; how: string; height: string; detail: string }> => {
         await ctx.clickTab(SETTINGS, tab);
         await sleep(160);
         const raw = (await js(`(function(){
@@ -424,39 +428,50 @@ export async function runW2Steps(ctx: StepContext): Promise<void> {
           if(!body || !panel) return JSON.stringify({ok:false, scrolled:false, detail:'no body'});
           body.scrollTop=body.scrollHeight;
           var last=body.lastElementChild; if(!last) return JSON.stringify({ok:false, scrolled:false, detail:'empty body'});
-          var els=last.querySelectorAll('button, input, summary, a'), el=els.length?els[els.length-1]:last;
+          // 末尾元素 = 最后一个画出来的控件。收起的 <details>(「高级」)里的控件在结构里但没有盒子:量不到、点不着,不算末尾元素
+          var all=[].slice.call(last.querySelectorAll('button, input, summary, a')), els=all.filter(function(x){ return x.checkVisibility(); }), el=els.length?els[els.length-1]:last;
+          var foldedAway=all.length-els.length;
           var br=body.getBoundingClientRect(), r=el.getBoundingClientRect(), pr=panel.getBoundingClientRect();
           var cx=Math.min(Math.max(r.left+r.width/2, br.left+1), br.right-1), cy=Math.min(Math.max(r.top+r.height/2, br.top+1), br.bottom-1);
           var hit=document.elementFromPoint(cx,cy);
           var scrolled=body.scrollHeight>body.clientHeight+1;
           var visible = r.top>=br.top-1 && r.bottom<=br.bottom+1 && r.right<=pr.right && atEnd(body);
           var elName=el.tagName.toLowerCase()+(el.getAttribute('data-testid')?'['+el.getAttribute('data-testid')+']':'')+(typeof el.className==='string'&&el.className?'.'+el.className.split(' ')[0]:'');
-          return JSON.stringify({ ok: visible && !!hit && (hit===el || el.contains(hit)), scrolled: scrolled,
-            detail: '${tab}:'+elName+' bottom='+Math.round(r.bottom)+'/body'+Math.round(br.bottom)+(scrolled?' [滚动'+(body.scrollHeight-body.clientHeight)+'px]':'') });
+          // 面板高度(POL1 9):主体溢出时 = 窗口高 − 64(封顶);装得下时底边只留主体的下内边距 14(随内容)。滚动位置归零再量
+          body.scrollTop=0;
+          var maxH=window.innerHeight-64, lastEl=body.lastElementChild, fits=body.scrollHeight<=body.clientHeight+1, gap=lastEl ? pr.bottom-lastEl.getBoundingClientRect().bottom : -1;
+          var how = Math.abs(pr.height-maxH)<=1 ? 'capped' : (fits && gap>=13 && gap<=15 && pr.height<maxH-1 ? 'content' : 'bad');
+          return JSON.stringify({ ok: visible && !!hit && (hit===el || el.contains(hit)), scrolled: scrolled, how: how,
+            height: '面板高 '+Math.round(pr.height*10)/10+'/'+maxH+' gap='+Math.round(gap*10)/10+' → '+how,
+            detail: '${tab}:'+elName+' bottom='+Math.round(r.bottom)+'/body'+Math.round(br.bottom)+(scrolled?' [滚动'+(body.scrollHeight-body.clientHeight)+'px]':'')+(foldedAway?' [收起的折叠里 '+foldedAway+' 个控件没画出来,不算]':'') });
         })()`)) as string;
-        return JSON.parse(raw) as { ok: boolean; scrolled: boolean; detail: string };
+        return JSON.parse(raw) as { ok: boolean; scrolled: boolean; how: string; height: string; detail: string };
       };
       const tabs = ['general', 'appearance', 'kernel', 'approval', 'providers', 'about'];
       const sizes = ([[w0, h0], [1440, 900], [1024, 700]] as Array<[number, number]>).filter(([w, h], i, all) => all.findIndex(([x, y]) => x === w && y === h) === i);
       const report: string[] = [];
       let allOk = true;
       let scrolledSomewhere = false;
+      // 面板高度量到的两种形态各出现过没有:封顶(主体溢出)与随内容(装得下)—— 只出现一种,说明另一种这一步没测到
+      const howSeen = { capped: 0, content: 0, bad: 0 };
       const toggleLicenses = (expand: boolean): Promise<unknown> => js(`(function(){ [].slice.call(document.querySelectorAll('${SETTINGS} details.license')).filter(function(d){ return d.open !== ${expand}; }).forEach(function(d){ d.querySelector('summary').click(); }); })()`);
       for (const [w, h] of sizes) {
         const sized = await resize(ctx, w, h);
         if (!sized[0]) { allOk = false; report.push(`窗口 ${w}x${h} 失败: ${sized[1]}`); continue; }
         for (const tab of tabs) {
           const r = await probe(tab);
-          allOk = allOk && r.ok;
+          allOk = allOk && r.ok && r.how !== 'bad';
           scrolledSomewhere = scrolledSomewhere || r.scrolled;
-          report.push(`${w}x${h}/${r.detail}${r.ok ? '' : ' ✗'}`);
+          howSeen[r.how as keyof typeof howSeen] += 1;
+          report.push(`${w}x${h}/${r.detail}${r.ok ? '' : ' ✗'}${r.how === 'bad' ? ` 高度 ✗ ${r.height}` : ''}`);
           if (tab === 'about') {
             // 展开两份开源许可全文 → 主体溢出:必须真的能滚到底,末尾说明仍可见
             await toggleLicenses(true);
             const x = await probe('about');
-            allOk = allOk && x.ok;
+            allOk = allOk && x.ok && x.how !== 'bad';
             scrolledSomewhere = scrolledSomewhere || x.scrolled;
-            report.push(`${w}x${h}/about(许可展开)${x.scrolled ? ' 滚动到底后' : ' 未溢出'}:${x.detail.split(':')[1]}${x.ok ? '' : ' ✗'}`);
+            howSeen[x.how as keyof typeof howSeen] += 1;
+            report.push(`${w}x${h}/about(许可展开)${x.scrolled ? ' 滚动到底后' : ' 未溢出'}:${x.detail.split(':')[1]}${x.ok ? '' : ' ✗'}${x.how === 'bad' ? ` 高度 ✗ ${x.height}` : ''}`);
             if (w !== w0) await shot(`settings-about-${w}x${h}`);
             await toggleLicenses(false);
           }
@@ -465,7 +480,7 @@ export async function runW2Steps(ctx: StepContext): Promise<void> {
       await resize(ctx, w0, h0);
       await esc(ctx);
       const closed = await waitFor('settings closed by Esc', `return {ok: !document.querySelector('${SETTINGS}'), detail:'closed'};`, 3_000);
-      return [allOk && scrolledSomewhere && closed[0], `${opened[1]}; ${report.join('; ')}; Esc: ${closed[1]}`];
+      return [allOk && scrolledSomewhere && howSeen.capped > 0 && howSeen.content > 0 && closed[0], `${opened[1]}; ${report.join('; ')}; 面板高度: 封顶 ${howSeen.capped} 处 / 随内容 ${howSeen.content} 处 / 不对 ${howSeen.bad} 处(两种都该出现); Esc: ${closed[1]}`];
     } finally {
       try { win.setSize(w0, h0); } catch { /* best effort */ }
     }

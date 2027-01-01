@@ -35,8 +35,9 @@ button.dock-v.copyable:active { background: var(--hmh-fill-primary); }
 /* Files 页:工作区分组(弹出按钮 + 添加行)+ 浏览器(面包屑 / 列表 / 预览) */
 .ws-add-row { display: flex; gap: 6px; padding: 4px 10px 6px 12px; }
 .text-field.ws-add { flex: 1; min-width: 0; font: var(--hmh-text-callout) var(--hmh-font-mono); }
+/* 面包屑:路径在左(与下面文件行的左缘对齐),「上级」在行的右端 */
 .fs-crumbs { display: flex; align-items: center; gap: 8px; padding: 2px 10px 4px 12px; font: var(--hmh-text-callout); }
-.fs-path { color: var(--hmh-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.fs-path { flex: 1 1 auto; min-width: 0; color: var(--hmh-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .fs-list { display: flex; flex-direction: column; overflow-y: auto; max-height: min(42vh, 460px); }
 .fs-row { display: flex; align-items: center; gap: 6px; min-height: 26px; text-align: left; padding: 3px 6px 3px 12px; font: var(--hmh-text-code); color: var(--hmh-label); }
 .fs-row .hmh-icon { color: var(--hmh-accent); }
@@ -66,8 +67,9 @@ button.dock-v.copyable:active { background: var(--hmh-fill-primary); }
 .remote-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 10px 6px 12px; }
 
 /* ================= §5.13 设置面板 =================
-   窗内浮层:宽 600(窗口比 632 窄时 = 窗口宽 − 32)、高 min(720px, 90vh)、圆角 14、shadow-lg、轻遮罩;不透明表面(不给玻璃)。
-   页头 = 图标页签条 + 右上关闭;主体可滚动(底部不再被窗口裁掉)= 分组底 + 白色单元格。 */
+   窗内浮层:宽 600(窗口比 632 窄时 = 窗口宽 − 32)、圆角 14、shadow-lg、轻遮罩;不透明表面(不给玻璃)。
+   高度随内容,最高 = 窗口高 − 64(上下各留 32);内容超出时主体内滚动(底部不再被窗口裁掉)= 分组底 + 白色单元格。
+   页头 = 图标页签条 + 右上关闭。 */
 /* 网格轨道按内容定宽:面板的 600 把轨道撑开,max-width: 100% 量的就是这条被撑开的轨道,窗口再窄面板也收不了。
    轨道改成 minmax(0, 1fr) 后它量的是窗口减去两侧留边 —— 面板宽 = min(600, 窗口宽 − 32);窗口宽 ≥ 632 时轨道比面板宽,排法与从前相同。 */
 .sheet-overlay {
@@ -76,7 +78,7 @@ button.dock-v.copyable:active { background: var(--hmh-fill-primary); }
   animation: hmh-fade-in var(--hmh-dur-base) var(--hmh-ease);
 }
 .settings-panel {
-  width: 600px; max-width: 100%; height: min(720px, 90vh);
+  width: 600px; max-width: 100%; max-height: calc(100vh - 64px);
   display: flex; flex-direction: column; overflow: hidden; outline: none;
   border-radius: 14px; background: var(--hmh-bg-grouped); box-shadow: var(--hmh-shadow-lg);
   animation: hmh-sheet-in var(--hmh-dur-sheet) var(--hmh-ease-out);
@@ -110,6 +112,8 @@ button.dock-v.copyable:active { background: var(--hmh-fill-primary); }
 .provider-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hmh-label-secondary); }
 .provider-key { font: var(--hmh-text-callout) var(--hmh-font-mono); color: var(--hmh-green-text); flex-shrink: 0; }
 .provider-add-row { display: flex; padding: 0 2px; }
+/* 「添加模型服务」展开后这一组滚进视野:顶部对到滚动区顶部,留 16 */
+.provider-add-group { scroll-margin-top: 16px; }
 
 /* 配置模型服务(KEY1):服务商 chips / 取密钥的链接 / 密钥框 / 模型 / 状态行 / 「高级」。
    设置页在白色单元格内;向导里用 .compact(分组底 + 圆角 10)。只用现有 token。 */
@@ -148,6 +152,54 @@ button.dock-v.copyable:active { background: var(--hmh-fill-primary); }
 .setup-advanced-body { display: flex; flex-direction: column; gap: var(--hmh-space-sm); padding: var(--hmh-space-sm) 0 0; }
 /* 名称不合内核的规矩时的引导行:与 .setup-status 同一套字;缩进 = 64 的标签列 + 16 的间距,对齐上面输入框的左缘。不是报错:不用红色、不加图标 */
 .setup-field-note { padding-left: 80px; font: var(--hmh-text-callout); line-height: 1.5; color: var(--hmh-label-secondary); overflow-wrap: anywhere; }
+
+/* 「免费开始」(KEY5):小标题 + 一句说明 + 四张卡片(顺序写死在 contracts)。卡片 = 圆角 10 的分组底;选中 = 强调色浅染 + 强调色文字(与 chip 同一手笔,
+   不靠粗边框)。向导里表单自己已经是分组底,卡片换成单元格底。只用现有 token。 */
+.setup-free { display: flex; flex-direction: column; gap: var(--hmh-space-sm); }
+.setup-free-head { display: flex; flex-direction: column; gap: 2px; }
+.setup-free-title { font: var(--hmh-text-body); font-weight: var(--hmh-weight-semibold); letter-spacing: var(--hmh-tracking-body); color: var(--hmh-label); }
+.setup-free-intro { font: var(--hmh-text-callout); line-height: 1.5; color: var(--hmh-label-secondary); }
+.setup-free-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--hmh-space-sm); }
+.setup-free-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--hmh-space-xs); min-width: 0; padding: var(--hmh-space-sm) 10px;
+  border-radius: var(--hmh-radius-10); background: var(--hmh-bg-grouped); color: var(--hmh-label); text-align: left;
+  box-shadow: inset 0 0 0 var(--hmh-stroke) var(--hmh-border);
+  transition: background-color var(--hmh-dur-fast) var(--hmh-ease), box-shadow var(--hmh-dur-fast) var(--hmh-ease);
+}
+.provider-setup.compact .setup-free-card { background: var(--hmh-bg-elevated); }
+.setup-free-card:hover:not(.on) { background: var(--hmh-fill-primary); }
+.setup-free-card.on, .setup-free-card.on:hover { background: var(--hmh-accent-fill); box-shadow: inset 0 0 0 0.5px var(--hmh-accent); color: var(--hmh-accent-text); }
+.setup-free-name { display: flex; align-items: center; gap: var(--hmh-space-xs); min-width: 0; font: var(--hmh-text-body); font-weight: var(--hmh-weight-medium); white-space: nowrap; overflow-wrap: anywhere; }
+.setup-free-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--hmh-radius-full); background: var(--hmh-accent-fill); color: var(--hmh-accent-text); font: var(--hmh-text-subheadline) var(--hmh-font-sans); font-weight: var(--hmh-weight-medium); letter-spacing: var(--hmh-tracking-subheadline); }
+.setup-free-card.on .setup-free-badge { background: var(--hmh-bg-elevated); }
+.setup-free-note { font: var(--hmh-text-callout); line-height: 1.6; color: var(--hmh-label-secondary); overflow-wrap: anywhere; }
+/* 窄窗(窗口宽 ≤ 1024):卡片两列换行 */
+@media (max-width: 1024px) {
+  .setup-free-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 三步(KEY5):编号在标签列那一格(64,靠右),正文与别的行的输入框左缘对齐(80)。编号是次级文字色的数字。纵向排,不被裁切。 */
+.setup-steps { display: flex; flex-direction: column; gap: var(--hmh-space-sm); }
+.setup-step { display: flex; align-items: flex-start; gap: var(--hmh-space-lg); }
+.setup-step-no { flex: 0 0 64px; font: var(--hmh-text-body); font-weight: var(--hmh-weight-medium); line-height: 28px; color: var(--hmh-label-secondary); text-align: right; font-variant-numeric: tabular-nums; }
+.setup-step-link { line-height: 28px; font: var(--hmh-text-body); }
+/* 第 2 步:一句话 + 密钥框;下面是状态行与系统选好的模型(与密钥框左缘对齐) */
+.setup-step-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--hmh-space-xs); }
+.setup-step-body > .text-field { width: 100%; }
+.setup-step-text { font: var(--hmh-text-body); line-height: 28px; color: var(--hmh-label); }
+.setup-step-tail { display: flex; flex-direction: column; gap: var(--hmh-space-xs); padding-left: 80px; }
+.setup-step-tail > .setup-status { padding-left: 0; }
+.setup-model-row { display: flex; align-items: center; gap: var(--hmh-space-lg); }
+.setup-model-row > .settings-k { flex: 0 0 auto; }
+.setup-model-row > .pop-up, .setup-model-row > .text-field { flex: 1; min-width: 0; max-width: 100%; }
+.settings-panel .setup-step > .provider-save { margin-left: 0; }
+
+/* 「其他服务商」(KEY5):折叠的一行,点开才是 chips;样子与「高级」同一套 */
+.setup-other summary { display: inline-flex; align-items: center; gap: 2px; padding: 2px 0; border-radius: var(--hmh-radius-4); list-style: none; font: var(--hmh-text-callout); color: var(--hmh-label); }
+.setup-other summary::-webkit-details-marker { display: none; }
+.setup-other summary:hover { color: var(--hmh-accent-text); }
+.setup-other[open] summary .hmh-icon { transform: rotate(90deg); }
+.setup-other-body { padding: var(--hmh-space-sm) 0 0; }
 
 /* 窄窗(窗口宽 < 632,面板比 600 窄):面板跟着窗口收靠上面那条网格轨道,这里只管里面的行怎么收。断点都是窗口宽(px):
    632 面板开始收;355「保存」换到下面(四周留白 64 + 竖向滚动条 7 + 高级区最窄 200 + 列间距 12 + 保存钮 52)。窗口宽 ≥ 632 时这些规则都不生效。 */
@@ -236,6 +288,23 @@ html:not([data-material='acrylic']) .cmdk { backdrop-filter: none; }
   .update-pill > span { display: none; }
   .update-pill { width: var(--hmh-control-h-sm); padding: 0; justify-content: center; }
 }
+
+/* ================= §3 L4:「重启并安装更新」确认卡(UPD1)=================
+   不透明表面 + 窗口级阴影;遮罩用 scrim-strong(向导 / 确认 sheet);圆角 14。不开玻璃。 */
+.update-confirm-overlay {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; grid-template-columns: minmax(0, 1fr); padding: var(--hmh-space-lg);
+  background: var(--hmh-bg-scrim-strong);
+  animation: hmh-fade-in var(--hmh-dur-base) var(--hmh-ease);
+}
+.update-confirm {
+  width: 420px; max-width: 100%; max-height: 100%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: var(--hmh-space-sm); padding: 18px; outline: none;
+  border-radius: 14px; background: var(--hmh-bg-elevated); box-shadow: var(--hmh-shadow-lg);
+  animation: hmh-sheet-in var(--hmh-dur-sheet) var(--hmh-ease-out);
+}
+.update-confirm-title { font: var(--hmh-text-title-3); font-weight: var(--hmh-weight-semibold); letter-spacing: var(--hmh-tracking-title-3); color: var(--hmh-label); }
+.update-confirm-text { margin: 0; font: var(--hmh-text-body); line-height: 1.5; color: var(--hmh-label-secondary); }
+.update-confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--hmh-space-sm); margin-top: var(--hmh-space-sm); }
 
 /* ================= 会话行:行内重命名 / 右键高亮 ================= */
 .session-rename {

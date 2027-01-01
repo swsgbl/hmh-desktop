@@ -125,7 +125,11 @@ const bridge = {
   applyUpdate(): Promise<unknown> {
     return ipcRenderer.invoke('bridge:apply-update');
   },
-  onUpdateState(cb: (st: { checking: boolean; currentVersion: string; latest: string | null; notes: string; downloaded: boolean; error: string; channel: string; progress: { received: number; total: number; speedBps: number } | null }) => void): () => void {
+  /** 「打开安装包所在位置」(UPD1):在资源管理器里选中已下载的安装包;没下载时回错误。 */
+  revealUpdate(): Promise<unknown> {
+    return ipcRenderer.invoke('update:reveal');
+  },
+  onUpdateState(cb: (st: { checking: boolean; currentVersion: string; latest: string | null; notes: string; downloaded: boolean; error: string; channel: string; launchError?: string; progress: { received: number; total: number; speedBps: number } | null }) => void): () => void {
     const listener = (_e: Electron.IpcRendererEvent, st: unknown): void => cb(st as Parameters<typeof cb>[0]);
     ipcRenderer.on('update:state', listener);
     return () => ipcRenderer.removeListener('update:state', listener);
@@ -173,6 +177,9 @@ const bridge = {
   },
   workspaceAdd(name: string, path: string): Promise<unknown> {
     return ipcRenderer.invoke('bridge:workspace-add', name, path);
+  },
+  workspaceDelete(id: string): Promise<unknown> {
+    return ipcRenderer.invoke('bridge:workspace-delete', id);
   },
   sessionOp(id: string, op: 'archive' | 'delete'): Promise<unknown> {
     return ipcRenderer.invoke('bridge:session-op', id, op);

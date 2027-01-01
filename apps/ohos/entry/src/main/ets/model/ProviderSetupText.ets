@@ -1,11 +1,12 @@
 /**
  * 配置模型服务的文案(KEY1 的深开鸿侧, LOC-F3m, 2026-12-13)。
  * 基准 = Windows apps/desktop/renderer/src/i18n.ts 的 settings.setup*(ui/apple-design:KEY1 @ 1d08821;KEY3 2026-12-18 补两条
- * setupBadUrl / setupNameRule): 21 条中英文逐字相同
- * (有测试拿 Windows 的源文件逐条相减)。Windows 里带占位的 5 条是函数, 这里是「{占位}」模板加几个填充函数;
+ * setupBadUrl / setupNameRule;OKEY5 2026-12-31 补「免费开始」的 9 条 setupFree* / setupStep* / setupOther / setupDefaultFree,
+ * 文字照 Windows ui/apple-design 1305a9f 那一棒): 30 条中英文逐字相同
+ * (有测试拿 Windows 的源文件逐条相减)。Windows 里带占位的 6 条是函数, 这里是「{占位}」模板加几个填充函数;
  * 英文的「N models」有单复数, 多一条 setupRecognizedOne(中文没有单复数, 两个数共用一条)。
  * 单独一张表、不并进 I18n.ets:组件里状态行的那句话(statusText)要能在宿主机上单测, 整张表也要能整份与 Windows 相减。
- * 纯数据 + 纯函数:不碰界面。与 tests/provider-setup-text.ts 一字不差(绑定测试盯着)。
+ * 纯数据 + 纯函数:不碰界面。与 tests/provider-setup-text.ts 一字不差(绑定测试盯着;只有引入路径那一行按测试前的名字改写)。
  */
 import { PROVIDER_PRESETS, presetLabel, ProbeStatus } from './ProviderPresets'
 
@@ -30,6 +31,15 @@ const zh: Record<string, string> = {
   'setupNameRule': '名称里只能用字母、数字、下划线和连字符(-)',
   'setupBaseUrl': '接口地址',
   'setupBaseUrlPh': 'https://… 或 http://127.0.0.1:端口/v1',
+  'setupFreeTitle': '免费开始',
+  'setupFreeIntro': '第一次用?选一家免费的,三步就能开始。',
+  'setupFreeBadge': '免费',
+  'setupStep1': '去官网拿密钥',
+  'setupStep2': '回来把密钥粘贴到这里',
+  'setupStep3': '保存',
+  'setupStep3Wizard': '点右下角的「保存并继续」',
+  'setupOther': '其他服务商',
+  'setupDefaultFree': '默认 {model}(免费)',
   'setupSave': '保存',
 }
 
@@ -56,6 +66,15 @@ const en: Record<string, string> = {
   'setupNameRule': 'Use only letters, numbers, underscores and hyphens in the name',
   'setupBaseUrl': 'Server address',
   'setupBaseUrlPh': 'https://… or http://127.0.0.1:port/v1',
+  'setupFreeTitle': 'Start for free',
+  'setupFreeIntro': 'First time? Pick a free provider. Three steps and you are ready.',
+  'setupFreeBadge': 'Free',
+  'setupStep1': 'Get a key on the website',
+  'setupStep2': 'Come back and paste the key here',
+  'setupStep3': 'Save',
+  'setupStep3Wizard': 'Click "Save and continue" in the bottom right',
+  'setupOther': 'Other providers',
+  'setupDefaultFree': 'default {model} (free)',
   'setupSave': 'Save',
 }
 
@@ -85,6 +104,19 @@ export function recognizedText(name: string, count: number, locale: string): str
   return fill(setupText(key, locale), name, count.toString(), '')
 }
 
+/** 「默认 某模型(免费)」(OKEY5;Windows 是函数 setupDefaultFree(model))。 */
+export function defaultFreeText(model: string, locale: string): string {
+  return setupText('setupDefaultFree', locale).split('{model}').join(model)
+}
+
+/** 状态行「已识别:…」后面接的那一段:免费 → 「 · 默认 某模型(免费)」(模型为空 = 空串);不免费 → 空串。 */
+export function freeSuffix(model: string, isFree: boolean, locale: string): string {
+  if (!isFree || model === '') {
+    return ''
+  }
+  return ' · ' + defaultFreeText(model, locale)
+}
+
 /** 状态行说的对象:预设 → 它的界面名(随语言);自定义地址(id 为空)→ 主机名;认不出的 id → 原样(同 Windows subjectName)。 */
 export function subjectName(status: ProbeStatus, locale: string): string {
   if (status.id === '') {
@@ -94,8 +126,9 @@ export function subjectName(status: ProbeStatus, locale: string): string {
   return preset !== undefined ? presetLabel(preset, locale) : status.id
 }
 
-/** 状态行的那句话:没得说 = 空串;其余按状态的种类取文案, 状态全靠文字说(不用颜色)。 */
-export function statusText(status: ProbeStatus, locale: string): string {
+/** 状态行的那句话:没得说 = 空串;其余按状态的种类取文案, 状态全靠文字说(不用颜色)。
+ *  defaultFree(OKEY5):探测认出来了、且默认选的是免费模型时传模型 id → 「已识别:…」后面接「 · 默认 某模型(免费)」;其余分支不看它。 */
+export function statusText(status: ProbeStatus, locale: string, defaultFree: string = ''): string {
   if (status.kind === 'idle') {
     return ''
   }
@@ -103,7 +136,7 @@ export function statusText(status: ProbeStatus, locale: string): string {
     return setupText('setupChecking', locale)
   }
   if (status.kind === 'ok') {
-    return recognizedText(subjectName(status, locale), status.count, locale)
+    return recognizedText(subjectName(status, locale), status.count, locale) + freeSuffix(defaultFree, defaultFree !== '', locale)
   }
   if (status.kind === 'rejected') {
     return fill(setupText('setupRejected', locale), subjectName(status, locale), '', '')

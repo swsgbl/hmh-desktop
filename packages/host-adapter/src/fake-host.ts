@@ -32,10 +32,14 @@
  * Provider 上时是空串;POST /api/providers 保存 Provider 不设路由(所以全新环境里"只有一个 Provider"
  * 与"没有可用模型"同时成立),保存时按内核 saveProvider 的规矩拒收:三样缺一、名称不合规矩(invalid provider name)、
  * 地址不以 http:// 或 https:// 开头,都是 400。HTTP 测试钩子:POST /api/fake/reset {providers:'none'|'default'}
- * (构造全新环境 / 恢复默认)与 GET /api/fake/stats(收到的任务数、/api/model 的调用记录)。
+ * (构造全新环境 / 恢复默认)、同一个钩子的 workspaces(一组 { name, path } 播种工作区列表,或 'default' 回默认;
+ * POL2 的验收用)与 GET /api/fake/stats(收到的任务数、/api/model 的调用记录)。
+ * 工作区可以移除(POL3):POST /api/workspaces/delete { id } 与内核同形(两条拒删的先后与原文都照内核);
+ * 只换工作区列表的测试钩子 POST /api/fake/workspaces { items: [...] | 'default', current }(不动 Provider 与计数)。
  */
 import { createServer, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { EVENT_SCHEMA_VERSION, PROVIDER_NAME_PATTERN, desktopError, type EventEnvelope, type EventKind } from '@hmh-desktop/contracts';
@@ -60,6 +64,26 @@ interface PendingApproval {
   resolve(granted: boolean): void;
 }
 
+interface FakeWorkspace { id: string; name: string; path: string }
+
+/** 工作区列表的默认样子:启动时的初值,也是 /api/fake/reset { workspaces: 'default' } 回到的样子。 */
+const defaultWorkspaces = (): { current: string; items: FakeWorkspace[] } =>
+  ({ current: 'ws-demo', items: [{ id: 'ws-demo', name: 'demo-workspace', path: 'C:\\demo' }] });
+
+/** /api/fake/reset 的 workspaces:一组 { name, path },current 指名谁当当前工作区(没指就是第一个)。给得不对回 error。 */
+function parseWorkspaceSeed(raw: unknown, current: unknown): { current: string; items: FakeWorkspace[] } | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0) return { error: 'workspaces must be a non-empty array of { name, path } or "default"' };
+  const items: FakeWorkspace[] = [];
+  for (const one of raw) {
+    if (typeof one !== 'object' || one === null) return { error: 'each workspace must be { name, path }' };
+    const { name, path } = one as { name?: unknown; path?: unknown };
+    if (typeof name !== 'string' || name === '' || typeof path !== 'string' || path === '') return { error: 'each workspace needs a non-empty name and path' };
+    items.push({ id: `ws-${Math.random().toString(36).slice(2, 8)}`, name, path });
+  }
+  const named = typeof current === 'string' ? items.find((w) => w.name === current) : undefined;
+  return { current: named?.id ?? items[0]!.id, items };
+}
+
 export async function startFakeHost(opts: { token: string; quiet?: boolean }): Promise<FakeHostHandle> {
   const token = opts.token;
   // 测试钩子:FAKE_HOST_EXPECT_TOKEN 让 host 校验一个与 HMH_DESKTOP_TOKEN
@@ -77,12 +101,7 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
   let pending: PendingApproval | null = null;
   const runTimers = new Map<string, NodeJS.Timeout>();
   // 工作区/Provider 状态(与 hmharness 同形的最小模拟)
-  const fakeWorkspaces = {
-    current: 'ws-demo',
-    items: [
-      { id: 'ws-demo', name: 'demo-workspace', path: 'C:\\demo' },
-    ],
-  };
+  const fakeWorkspaces = defaultWorkspaces();
   const defaultProviders = (): Array<[string, { baseUrl: string; model: string; apiKey: string }]> => [
     ['demo', { baseUrl: 'http://127.0.0.1:9/v1', model: 'fake-m', apiKey: 'sk-demo-1234' }],
     ['demo-vision', { baseUrl: 'http://127.0.0.1:9/v1', model: 'fake-m-vision', apiKey: 'sk-demo-5678' }],
@@ -480,9 +499,17 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
         }));
         return;
       }
+      // 与内核同形的两处(POL2):工作区的目录已经不在了 → 404(C:\gone\… 当作不存在,验收用来构造「列不了工作区根」)
+      if (/^c:\\gone(?:\\|$)/i.test(q)) {
+        res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', `not found: ${q}`, { retryable: false })));
+        return;
+      }
+      // 非根目录带上级目录(工作区根上「上级」钮能往上走;盘符根的上级才是空)
+      const parentDir = win32.dirname(q);
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
-        path: q, segments: [{ name: q.split(/[\\/]/).filter(Boolean).pop() ?? q, path: q }], parent: '',
+        path: q, segments: [{ name: q.split(/[\\/]/).filter(Boolean).pop() ?? q, path: q }], parent: parentDir === q ? '' : parentDir,
         dirs: [{ name: 'src', path: `${q.replace(/[\\/]$/, '')}\\src` }],
         ...(withFiles ? { files: [
           { name: 'README.md', path: `${q.replace(/[\\/]$/, '')}\\README.md`, rel: 'README.md' },
@@ -565,6 +592,23 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
       })();
       return;
     }
+    if (req.method === 'POST' && url.pathname === '/api/workspaces/delete') {
+      // 从列表移除工作区(POL3;只动列表)。与内核同形:两条拒删的先后与原文都照内核(先「最后一个」,再「当前工作区」);
+      // 列表里没有的 id 内核也回 200、列表原样
+      void (async () => {
+        const body = JSON.parse((await readBody()) || '{}') as { id?: unknown };
+        const refuse = (message: string): void => {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', message, { retryable: false })));
+        };
+        if (fakeWorkspaces.items.length <= 1) { refuse('at least one workspace must remain'); return; }
+        if (body.id === fakeWorkspaces.current) { refuse('cannot delete the active workspace'); return; }
+        fakeWorkspaces.items = fakeWorkspaces.items.filter((w) => w.id !== body.id);
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, current: fakeWorkspaces.current, items: fakeWorkspaces.items }));
+      })();
+      return;
+    }
     if (req.method === 'POST' && url.pathname === '/api/providers') {
       void (async () => {
         const body = JSON.parse((await readBody()) || '{}') as { name?: unknown; baseUrl?: unknown; model?: unknown; apiKey?: unknown };
@@ -622,7 +666,15 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
     if (req.method === 'POST' && url.pathname === '/api/fake/reset') {
       // 测试钩子:构造全新环境(没有任何 Provider、没有 chat 路由)或恢复默认的两个 Provider;计数归零
       void (async () => {
-        const body = JSON.parse((await readBody()) || '{}') as { providers?: unknown };
+        const body = JSON.parse((await readBody()) || '{}') as { providers?: unknown; workspaces?: unknown; current?: unknown };
+        // 工作区列表:给一组(播种,验收用)或回默认;给得不对就 400,Provider 与列表都不动
+        const seeded = body.workspaces === undefined ? null : body.workspaces === 'default' ? defaultWorkspaces() : parseWorkspaceSeed(body.workspaces, body.current);
+        if (seeded !== null && 'error' in seeded) {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', seeded.error, { retryable: false })));
+          return;
+        }
+        if (seeded !== null) Object.assign(fakeWorkspaces, seeded);
         fakeProviders.clear();
         if (body.providers === 'none') fakeChatProvider = '';
         else {
@@ -634,7 +686,23 @@ export async function startFakeHost(opts: { token: string; quiet?: boolean }): P
         fakeStats.scenarios = [];
         scenario = null;
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ ok: true, model: fakeProviders.get(fakeChatProvider)?.model ?? '', chatProvider: fakeChatProvider }));
+        res.end(JSON.stringify({ ok: true, model: fakeProviders.get(fakeChatProvider)?.model ?? '', chatProvider: fakeChatProvider, ...(seeded !== null ? { workspaces: fakeWorkspaces } : {}) }));
+      })();
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/fake/workspaces') {
+      // 测试钩子(POL3):只换工作区列表 —— Provider、路由、计数、场景都不动(/api/fake/reset 是整表重置);给得不对 → 400,列表不动
+      void (async () => {
+        const body = JSON.parse((await readBody()) || '{}') as { items?: unknown; current?: unknown };
+        const seeded = body.items === 'default' ? defaultWorkspaces() : parseWorkspaceSeed(body.items, body.current);
+        if ('error' in seeded) {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(desktopError('SCHEMA_MISMATCH', seeded.error, { retryable: false })));
+          return;
+        }
+        Object.assign(fakeWorkspaces, seeded);
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, workspaces: fakeWorkspaces }));
       })();
       return;
     }

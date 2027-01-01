@@ -40,7 +40,7 @@ test('FIX-27 ①a Windows 基准未变: 内核页三钮顺序 pickEntry → rese
   const i3 = seg.indexOf('onClick={p.rerunWizard}>{S.rerunWizard}')
   assert.ok(i1 >= 0 && i2 > i1 && i3 > i2, 'Windows 内核页三钮顺序变了(FIX-27 基准漂移)')
   // KEY1(Windows @ 1d08821)起密钥框不在 SettingsPanel.tsx 里, 在 components/ProviderSetup.tsx(添加模型服务的表单):仍是 type="password", 而且是那里唯一的密码框
-  assert.strictEqual(winSetup.match(/<input type="password"/g)?.length, 1, 'Windows 密钥框不再是 password(应在 ProviderSetup.tsx 里恰好 1 处)')
+  assert.strictEqual(winSetup.match(/<input[^>]*type="password"/g)?.length, 1, 'Windows 密钥框不再是 password(应在 ProviderSetup.tsx 里恰好 1 处)')
   assert.ok(!/Show|Hide|显示|隐藏|eye/i.test(winPanel), 'Windows 设置面板(内核页与服务商页都在这个文件里)出现显隐控件? 如实登记')
 })
 

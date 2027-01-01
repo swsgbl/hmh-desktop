@@ -90,12 +90,13 @@ const SOLID_SITES: Record<string, number> = {
   'pages/Wizard.ets': 6, 'pages/WorkspacePane.ets': 4,
   // LOC-F3m 新文件:服务商 chip 的底与描边、保存钮 —— 这三处可能取到饱和色, 一开始就写 Th.solid
   //   (模型下拉钮的底是中性色 —— 平时 bg-elevated、悬停 / 按下是灰的浅染 —— 留在 .backgroundColor)
-  'components/ProviderSetup.ets': 3,
+  'components/ProviderSetup.ets': 5,   // OKEY5 2026-12-31:+2(免费卡片选中的底、「免费」徽标的底)
+  'components/UpdateDialog.ets': 1,     // OUPD1 2026-12-31:有新版对话框的主钮
 };
 // 全树还留在 .backgroundColor 的调用点:LOC-F3i 改走 Th.solid 之后是 131(166 − 35);LOC-F3m:新文件 3 处(都是中性色:输入框的白底、紧凑布局的分组底、模型下拉钮的底),
 // 设置页删旧表单的字段白底与卡底 −2、加挂组件的分组底与「添加」小钮的白底 +2(20 → 20 持平), 向导删本机模式的四行旧表单 −4(14 → 10)→ 130。
 // 数法同 f3m/count-bg.cjs(逐棵树数, 不看注释;2026-12-17 在叠好的沙盘树上量得 bg 130 / solid 39)。
-const BG_LEFT = 130;
+const BG_LEFT = 133;   // OUPD1 2026-12-31:components/UpdateDialog.ets +3(遮罩下的次钮、文字钮的悬停底、卡片的底)
 
 test('换算模型:与探针实测逐个对上(accent / 红 / 蓝 / 白 / 灰)', () => {
   assert.deepEqual(convert([0, 122, 255]), [52, 120, 246]);
@@ -158,7 +159,7 @@ test('整棵树:.backgroundColor 的参数里不再有饱和色(能取到饱和�
   assert.deepEqual(offenders, [], '这些 .backgroundColor 还能取到饱和色,会被系统换算');
 });
 
-test('整棵树:Th.solid 的调用点逐文件对上,总数 39;还留在 .backgroundColor 的 130 处里中性色原样不动', () => {
+test('整棵树:Th.solid 的调用点逐文件对上,总数 42;还留在 .backgroundColor 的 133 处里中性色原样不动', () => {
   const files = walk(etsDir);
   let solidN = 0; let bgN = 0;
   const seen = new Set<string>();
@@ -175,9 +176,9 @@ test('整棵树:Th.solid 的调用点逐文件对上,总数 39;还留在 .backgr
     assert.equal(/Th\.solid\(/.test(text) && !/import\s*\{[^}]*\bTh\b[^}]*\}\s*from\s*'[^']*theme\/Theme'/.test(text), false, `${rel}: 用了 Th.solid 但没有 import Th`);
   }
   assert.deepEqual([...seen].sort(), Object.keys(SOLID_SITES).sort(), '有 Th.solid 的文件与清单不同');
-  assert.equal(solidN, 39);   // LOC-F3i 的 35 + LOC-F3m 新文件的 3 + 向导本机模式的「保存并继续」1
+  assert.equal(solidN, 42);   // LOC-F3i 的 35 + LOC-F3m 新文件的 3 + 向导本机模式的「保存并继续」1 + OKEY5 免费卡片的 2 + OUPD1 更新对话框的 1
   assert.equal(bgN, BG_LEFT);
-  assert.equal(solidN + bgN, 169, 'LOC-F3i 改前的调用点总数 166 + LOC-F3m 新文件的 6(3 + 3) + 向导本机模式的「保存并继续」1 − 三个页面删掉的旧表单 4(设置页 20 → 20、向导 14 → 10)');
+  assert.equal(solidN + bgN, 175, 'LOC-F3i 改前的调用点总数 166 + LOC-F3m 新文件的 6(3 + 3) + 向导本机模式的「保存并继续」1 − 三个页面删掉的旧表单 4(设置页 20 → 20、向导 14 → 10)');
   // 中性色不动(别把 166 处全换掉):这几处必须还是 .backgroundColor
   const composer = lf('components/Composer.ets');
   once(composer, '.backgroundColor(this.tc(this.atFocus ? Th.c.bgElevated : Th.c.fillSecondary))', '输入卡:白 / 6% 黑,不受换算影响');

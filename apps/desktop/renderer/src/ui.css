@@ -9,6 +9,8 @@
    120ms 淡入 + scale(.98→1);hover / 键盘选中项 = accent 底 + 白字 ---- */
 .menu {
   position: fixed; z-index: 81; min-width: 200px; padding: 5px; overflow-y: auto;
+  /* 名字比窗口还长时菜单不伸出窗口(两侧各留 8,与 position.ts 的 MARGIN 一致):名字让位、出省略号,行尾的快捷键 / 叉照旧点得到 */
+  max-width: calc(100vw - 16px);
   border-radius: var(--hmh-radius-8); background: var(--hmh-glass-float);
   box-shadow: var(--hmh-glass-highlight), var(--hmh-shadow-md);
   backdrop-filter: var(--hmh-glass-blur);
@@ -32,10 +34,33 @@
   max-width: 58%; overflow: hidden; font: var(--hmh-text-callout); color: var(--hmh-label-secondary); flex-shrink: 0;
 }
 .menu-tail > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 带次要说明的行(工作区的路径 / 服务商名):名字不收缩、最多占这一行的 64%,次要说明让位并带省略号 —— 路径再长也不挤名字。
+   只有快捷键的行不在此列:照旧名字让位、快捷键完整。 */
+.menu-item:has(.menu-meta) .menu-text { flex-shrink: 0; max-width: 64%; }
+.menu-item:has(.menu-meta) .menu-tail { flex-shrink: 1; min-width: 0; }
 .menu-item.is-active .menu-tail { color: color-mix(in srgb, var(--hmh-label-on-accent) 82%, transparent); }
 .menu-sub-caret { margin-left: -3px; color: var(--hmh-label-secondary); flex-shrink: 0; }
 .menu-sep { height: 1px; margin: 5px 0; background: var(--hmh-separator); }
 .menu-label { padding: 4px 8px 3px; font: var(--hmh-text-subheadline); font-weight: var(--hmh-weight-semibold); color: var(--hmh-label-secondary); }
+/* ---- POL3:行尾带「移除」叉的行(工作区菜单)。按钮里不能再放按钮,所以行是一个盒子,里面是项 + 并排的叉,
+   两个都是键盘走得到的真按钮。选中底画在盒子上(连叉一起盖住),项自己的底色让出来;叉 20×20 的命中区里画 12 的 x。 ---- */
+.menu-row { display: flex; align-items: center; border-radius: 5px; }
+.menu-row:has(> .menu-item.is-active) { background: var(--hmh-accent); }
+.menu-row > .menu-item.is-active { background: transparent; }
+/* 名字很长、窗口很窄时菜单被上面的上限卡住:项允许收缩(名字出省略号),叉才不会被挤出菜单、点不到 */
+.menu-row > .menu-item { min-width: 0; }
+.menu-remove {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 20px; height: 20px; margin-right: 1px; padding: 0; border-radius: 4px;
+  color: var(--hmh-label-secondary);
+}
+.menu-remove:not(:disabled):hover { background: var(--hmh-fill-primary); color: var(--hmh-label); }
+.menu-remove:disabled { color: var(--hmh-label-tertiary); }
+.menu-row:has(> .menu-item.is-active) > .menu-remove:not(:disabled) { color: color-mix(in srgb, var(--hmh-label-on-accent) 82%, transparent); }
+.menu-row:has(> .menu-item.is-active) > .menu-remove:not(:disabled):hover { background: rgb(255 255 255 / 20%); color: var(--hmh-label-on-accent); }
+.menu-row:has(> .menu-item.is-active) > .menu-remove:disabled { color: color-mix(in srgb, var(--hmh-label-on-accent) 45%, transparent); }
+.menu-remove:focus-visible { outline: none; background: var(--hmh-fill-secondary); color: var(--hmh-label); }
+.menu-row:has(> .menu-item.is-active) > .menu-remove:focus-visible { background: rgb(255 255 255 / 28%); color: var(--hmh-label-on-accent); }
 @keyframes hmh-menu-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
 
 /* ---- §5.3 弹出按钮:外观同 bordered 按钮(基类 .pop-up 在 app.css),只留图标的紧凑型 ---- */

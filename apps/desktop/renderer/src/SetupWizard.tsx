@@ -6,7 +6,7 @@
  * 设置面板「重新配置」可重入。全局配置语义(~/.hmharness 共享)在选择页与完成页明示。
  */
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { providerInputOf, type ProviderSetupEvent, type ProviderSetupState } from '@hmh-desktop/contracts';
+import { freePresets, providerInputOf, type ProviderSetupEvent, type ProviderSetupState } from '@hmh-desktop/contracts';
 import { bridge, type DetectRuntimeDto, type InstallProgressDto } from './bridge.ts';
 import type { Locale, Strings } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -119,6 +119,13 @@ export function SetupWizard({ L, locale, hostState, onClose, onProviderSaved, pr
     });
     return () => { alive = false; };
   }, [page, hostState]);
+  /* ---- 配置页第一次摆出表单、里面什么都没选:默认选中第一张免费卡片(KEY5),三步直接就在眼前 ---- */
+  const freeDefaultGiven = useRef(false);
+  useEffect(() => {
+    if (page !== 'config' || providersReady !== false || freeDefaultGiven.current) return;
+    freeDefaultGiven.current = true;
+    if (providerSetup.pickedId === null) dispatchProviderSetup({ type: 'pick', id: freePresets()[0]?.id ?? 'zhipu', via: 'free' });
+  }, [page, providersReady, providerSetup.pickedId, dispatchProviderSetup]);
 
   /* ---- 收尾 ---- */
   const demoNow = (): void => {

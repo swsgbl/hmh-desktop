@@ -6,6 +6,7 @@
  * 的 /api/fake/emit 注入事件帧构造;审批链路仍走真实脚本任务(发送 → 审批 → 批准 / 拒绝)。
  */
 import { runTaskToCompletion } from './uiverify-w2.ts';
+import { evidenceShot, settledAfterReload } from './uiverify-wfb1-util.ts';
 import { clickSend, esc, globalKey, installVar, keyOn, realClick, resize, type Pair, type StepContext } from './uiverify-util.ts';
 
 const SESSION_MENU = '[data-testid="session-menu"]';
@@ -65,17 +66,59 @@ export async function runW3Steps(ctx: StepContext): Promise<void> {
     const menu = await waitFor('ctx menu', `return {ok: !!document.querySelector('${SESSION_MENU_ITEM}'), detail:'open'};`, 3_000);
     if (!menu[0]) return [false, `右键菜单: ${menu[1]}`];
     await js(`(function(){ var it=[].slice.call(document.querySelectorAll('${SESSION_MENU_ITEM}')).find(function(x){ return /归档|Archive/.test(x.textContent); }); if(it) it.click(); })()`);
+    // POL1 15:没有会话时输入框不再禁用(空状态下直接打字就能开始,见下一步);「+」附件钮照旧禁用
     const none = await waitFor('no-session empty state', `
       var e=document.querySelector('.stream-empty'); if(!e) return {ok:false, detail:'no empty state'};
-      var b=e.querySelector('.btn.primary'), ta=document.querySelector('.composer textarea');
-      return { ok: !!b && /新建会话|New session/.test(b.textContent) && getComputedStyle(b).backgroundColor===window.__uvVar('--hmh-accent') && !!(ta && ta.disabled),
-        detail: 'button='+(b?b.textContent:'none')+' textareaDisabled='+(ta?ta.disabled:'no textarea')};`, 6_000);
+      var b=e.querySelector('.btn.primary'), ta=document.querySelector('.composer textarea'), add=document.querySelector('[data-testid="composer-add"]');
+      return { ok: !!b && /新建会话|New session/.test(b.textContent) && getComputedStyle(b).backgroundColor===window.__uvVar('--hmh-accent') && !!ta && ta.disabled===false && !!add && add.disabled===true,
+        detail: 'button='+(b?b.textContent:'none')+' composer='+(ta?('disabled='+ta.disabled):'no textarea')+' attachDisabled='+(add?String(add.disabled):'none')};`, 6_000);
     if (none[0]) await shot('stream-empty-no-session');
     await js(`(function(){ var b=document.querySelector('.stream-empty .btn.primary'); if(b) b.click(); })()`);
     const created = await waitFor('new session via empty-state button', `
       var ta=document.querySelector('.composer textarea'), row=document.querySelector('.session-row.active');
       return {ok: !!ta && ta.disabled===false && !!row && !document.querySelector('.stream-empty .btn.primary'), detail: 'row='+(row?'active':'none')+' textarea='+(ta?String(ta.disabled):'none')};`, 5_000);
     return [withSession[0] && none[0] && created[0], `有会话: ${withSession[1]}; 归档后: ${none[1]}; 点「新建会话」: ${created[1]}`];
+  });
+
+  /* ========== 1b. 空状态下直接打字就能开始(POL1 15) ========== */
+  await step('空状态直接开始:没有会话时输入框可用(占位「描述你的目标…」、底部是回车发送的提示)、「+」附件钮照旧禁用、中间的「新建会话」还在;打字 + 回车 = 新建会话并把这一条发出去(侧栏多出一个选中行、流里恰有一条这条用户消息、任务跑到回合汇总、有助手的回答、草稿清空);再来一遍,这回点发送钮', async () => {
+    const once = async (how: 'Enter' | 'send button', text: string): Promise<Pair> => {
+      await settledAfterReload(ctx);
+      await installVar(ctx);
+      const start = JSON.parse((await js(`JSON.stringify({rows:document.querySelectorAll('.session-row').length, sums:document.querySelectorAll('.turn-sum').length})`)) as string) as { rows: number; sums: number };
+      const empty = await waitFor('no session: the empty state kept, the composer enabled with the plain placeholder, attach still disabled', `
+        var btn=document.querySelector('.stream-empty .btn.primary'), ta=document.querySelector('.composer textarea'), add=document.querySelector('[data-testid="composer-add"]'), hint=document.querySelector('[data-testid="composer-hint"]');
+        return {ok: !!btn && /新建会话|New session/.test(btn.textContent) && !document.querySelector('.session-row.active') && !!ta && ta.disabled===false && ta.value==='' && /^(描述你的目标…|Describe your goal…)$/.test(ta.placeholder) && !!add && add.disabled===true && !!hint && /^(Enter 发送 · Shift\\+Enter 换行|Enter to send · Shift\\+Enter for a new line)$/.test(hint.textContent),
+          detail: 'button='+(btn?btn.textContent.trim():'none')+' activeRow='+!!document.querySelector('.session-row.active')+' composer='+(ta?('disabled='+ta.disabled+' placeholder='+ta.placeholder):'none')+' attachDisabled='+(add?String(add.disabled):'none')+' hint='+(hint?hint.textContent:'none')};`, 20_000);
+      if (!empty[0]) return [false, `空状态: ${empty[1]}`];
+      await js(`window.__uvApproved=false; true;`);
+      await ctx.typeInto('.composer textarea', text);
+      // 证据图:空状态下输入框里已经有字 —— 这时侧栏还没有会话行、「+」仍是禁用的(按回车之前的那一刻)
+      const typed = await waitFor('typed in the empty state: text in the composer, still no session row, attach still disabled', `
+        var ta=document.querySelector('.composer textarea'), add=document.querySelector('[data-testid="composer-add"]');
+        return {ok: !!ta && ta.value===${JSON.stringify(text)} && !document.querySelector('.session-row.active') && !!add && add.disabled===true && !!document.querySelector('.stream-empty'), detail: 'draft='+JSON.stringify(ta ? ta.value : null)+' activeRow='+!!document.querySelector('.session-row.active')+' attachDisabled='+(add?String(add.disabled):'none')};`, 3_000);
+      const typedShot = how === 'Enter' ? await evidenceShot(ctx, 'w3-empty-typing-dark.png') : '未截(同一画面)';
+      if (!typed[0]) return [false, `打字之后: ${typed[1]}`];
+      if (how === 'Enter') {
+        await keyOn(ctx, `document.querySelector('.composer textarea')`, { key: 'Enter' });
+      } else if ((await clickSend(ctx)) !== true) return [false, '未找到「发送」按钮'];
+      return waitFor(`sent from the empty state via the ${how}`, `
+        var ap=document.querySelector('.approval-card .btn.primary');
+        if (ap && !ap.disabled && !window.__uvApproved) { window.__uvApproved=true; ap.click(); }
+        var rows=document.querySelectorAll('.session-row').length, active=document.querySelector('.session-row.active'), ta=document.querySelector('.composer textarea');
+        var users=[].slice.call(document.querySelectorAll('.turn.user')).filter(function(x){ return x.textContent.indexOf(${JSON.stringify(text)}) >= 0; }).length;
+        var sums=document.querySelectorAll('.turn-sum').length;
+        var answered=[].slice.call(document.querySelectorAll('.turn:not(.user)')).some(function(x){ return x.textContent.indexOf('echo:')>=0; });
+        return {ok: rows >= ${start.rows + 1} && !!active && !!ta && ta.value==='' && users===1 && sums > ${start.sums} && answered,
+          detail: 'rows ${start.rows}→'+rows+' active='+(active?active.dataset.sessionId:'none')+' userTurns='+users+' sums ${start.sums}→'+sums+' answered='+answered+' draft='+(ta?JSON.stringify(ta.value):'none')+' approved='+!!window.__uvApproved+'; 打字之后(按回车 / 点发送之前): '+${JSON.stringify(`${typed[1]}; 证据图: ${typedShot}`)}};`, 15_000);
+    };
+    const viaEnter = await once('Enter', '空状态直接开始:回车');
+    if (!viaEnter[0]) return [false, `回车: ${viaEnter[1]}`];
+    const viaButton = await once('send button', '空状态直接开始:发送钮');
+    // 收尾:回到上一步结束时的样子(一个刚新建、还没发消息的会话),后面的步骤不用改
+    await globalKey(ctx, { key: 'n', ctrlKey: true });
+    const tidy = await waitFor('fresh empty session for the steps that follow', `var ts=document.querySelectorAll('.turn').length, id=(document.querySelector('.session-row.active')||{dataset:{}}).dataset.sessionId||''; return {ok: ts===0 && id!=='', detail:'turns='+ts+' id='+id};`, 5_000);
+    return [viaButton[0] && tidy[0], `回车: ${viaEnter[1]}; 发送钮: ${viaButton[1]}; 收尾: ${tidy[1]}`];
   });
 
   /* ========== 2. 用户气泡 + 助手回答排版 ========== */

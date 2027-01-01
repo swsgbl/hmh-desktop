@@ -18,9 +18,12 @@ import { runW3Steps } from './uiverify-w3.ts';
 import { runWProv1Steps, runWProv1WizardStep } from './uiverify-wprov1.ts';
 import { runWFb1Steps } from './uiverify-wfb1.ts';
 import { runKeySetupSteps, runKeySetupWizardStep } from './uiverify-keysetup.ts';
+import { runPol2Steps } from './uiverify-pol2.ts';
+import { runPol3Steps } from './uiverify-pol3.ts';
 import { runNarrowSteps } from './uiverify-narrow.ts';
 import { runMainNarrowSteps } from './uiverify-main-narrow.ts';
 import { runApprovalSteps } from './uiverify-approval.ts';
+import { runUpd1Steps } from './uiverify-upd1.ts';
 import { runParity } from './parity.ts';
 import { normalizeSidebar } from './uiverify-util.ts';
 
@@ -190,8 +193,13 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
     });
   }
 
-  /** 迭代用:HMH_DESKTOP_UIVERIFY_SECTION=w2|w3|wprov1|wfb1|keysetup|narrow1|main-narrow|parity 只跑对应棒次的步骤(完整验收不带该变量,步数只增不减)。 */
-  const sectionCtx = { win, js, step, waitFor, shot, typeInto, clickTab, sleep, fakeEmit: hooks.fakeEmit, fakeRequest: hooks.fakeRequest, keySetupStubs: hooks.stubKeySetup };
+  /** 迭代用:HMH_DESKTOP_UIVERIFY_SECTION=w2|w3|wprov1|wfb1|keysetup|pol2|pol3|narrow1|main-narrow|upd1|parity 只跑对应棒次的步骤(完整验收不带该变量,步数只增不减)。 */
+  const sectionCtx = { win, js, step, waitFor, shot, typeInto, clickTab, sleep, fakeEmit: hooks.fakeEmit, fakeRequest: hooks.fakeRequest, keySetupStubs: hooks.stubKeySetup, updateReveals: hooks.updateReveals, mainLog: hooks.mainLog, rearmInstaller: hooks.rearmInstaller };
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'upd1') {
+    await runUpd1Steps(sectionCtx);
+    await finish();
+    return;
+  }
   if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'w2') {
     await runW2Steps(sectionCtx);
     await finish();
@@ -216,6 +224,16 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
   if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'keysetup') {
     if (process.env.HMH_DESKTOP_UIVERIFY_WIZARD === 'fake') await runKeySetupWizardStep(sectionCtx);
     await runKeySetupSteps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'pol2') {
+    await runPol2Steps(sectionCtx);
+    await finish();
+    return;
+  }
+  if (process.env.HMH_DESKTOP_UIVERIFY_SECTION === 'pol3') {
+    await runPol3Steps(sectionCtx);
     await finish();
     return;
   }
@@ -401,7 +419,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
     await step('Ctrl+N 新建会话,输入框可用', async () => {
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'n', ctrlKey:true, bubbles:true}))`);
       return waitFor('textarea enabled', `var t=document.querySelector('.composer textarea');
-        return {ok: !!t && t.disabled === false && (t.placeholder||'').indexOf('描述目标') >= 0, detail: t ? ('disabled='+t.disabled+' ph='+(t.placeholder||'').slice(0,20)) : 'no ta'};`, 5_000);
+        return {ok: !!t && t.disabled === false && (t.placeholder||'').indexOf('描述你的目标') >= 0, detail: t ? ('disabled='+t.disabled+' ph='+(t.placeholder||'').slice(0,20)) : 'no ta'};`, 5_000);
     });
 
     /* ========== fake:发送任务 → 用户轮出现(且仅一条,双消息回归) ========== */
@@ -455,19 +473,16 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
     await step('Dock:Overview 数据行', async () => {
       await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="overview"]'); if(t) t.click(); })()`);
       return waitFor('overview rows', `var rows=[].slice.call(document.querySelectorAll('.dock-row'));
-        var ver = rows.find(function(r){ return r.textContent.indexOf('runtime 版本')>=0; });
+        var ver = rows.find(function(r){ return r.textContent.indexOf('运行时版本')>=0; });
         return {ok: rows.length >= 5 && !!ver, detail: 'rows='+rows.length+(ver?' ver='+ver.textContent.replace(/\\s+/g,' ').slice(0,40):'')};`, 6_000);
     });
-    await step('Dock:Files 浏览+文件预览', async () => {
+    await step('Dock:Files 从当前工作区的根目录开始列(POL2:不再先列文件系统根)+ 文件预览', async () => {
       await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="files"]'); if(t) t.click(); })()`);
-      const w = await waitFor('fs rows', `var rows=document.querySelectorAll('.fs-row').length;
-        return {ok: rows >= 1, detail: 'rows='+rows};`, 6_000);
+      // 空路径列的是文件系统根(盘符 / /),得自己一层层点进工作区 —— 现在一进来就是当前工作区的根目录:面包屑是它的路径,文件直接列着
+      const w = await waitFor('files listed at the workspace root', `
+        var crumbs=(document.querySelector('.fs-path')||{}).textContent||'', rows=[].slice.call(document.querySelectorAll('.fs-row')).map(function(x){ return x.textContent; });
+        return {ok: crumbs===${JSON.stringify('C:\\demo')} && rows.indexOf('README.md')>=0 && rows.indexOf('demo-workspace')<0, detail: 'crumbs='+crumbs+' rows='+rows.join('|')};`, 6_000);
       if (!w[0]) return w;
-      // 根目录只有工作区目录(fake 与真实 runtime 同形):先进目录,再点文件
-      await js(`(function(){ var d=[].slice.call(document.querySelectorAll('.fs-row')).find(function(x){return x.textContent.indexOf('demo-workspace')>=0 || x.textContent.indexOf('📁')>=0;}); if(d) d.click(); })()`);
-      const w2 = await waitFor('file rows', `var rows=[].slice.call(document.querySelectorAll('.fs-row'));
-        return {ok: rows.some(function(x){return x.textContent.indexOf('README')>=0;}), detail: 'rows='+rows.length};`, 6_000);
-      if (!w2[0]) return w2;
       await js(`(function(){ var f=[].slice.call(document.querySelectorAll('.fs-row')).find(function(x){return x.textContent.indexOf('README')>=0;}); if(f) f.click(); })()`);
       return waitFor('file preview', `var p=document.querySelector('.fs-preview');
         return {ok: !!p && p.textContent.indexOf('demo workspace') >= 0, detail: p ? p.textContent.replace(/\\s+/g,' ').slice(0,40) : 'no preview'};`, 6_000);
@@ -587,7 +602,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
     });
 
     /* ========== fake:设置面板(窗内浮层 + 图标页签;Ctrl+Shift+P 与 Ctrl+, 同效) ========== */
-    await step('设置(Ctrl+Shift+P):面板打开,「模型服务」页签下已有服务商时「添加模型服务」收成一个按钮,点开是 Provider 表单(9 个服务商 chips、密码框),Esc 关闭', async () => {
+    await step('设置(Ctrl+Shift+P):面板打开,「模型服务」页签下已有服务商时「添加模型服务」收成一个按钮,点开是 Provider 表单(四张免费卡片、「其他服务商」默认收起(里面 7 个 chips)、密码框),Esc 关闭', async () => {
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'p', ctrlKey:true, shiftKey:true, bubbles:true}))`);
       const w = await waitFor('settings open', `var s=document.querySelector('[data-testid="settings-panel"]');
         return {ok: !!s && s.querySelectorAll('[role="tab"]').length >= 5, detail: s ? ('open tabs='+s.querySelectorAll('[role="tab"]').length) : 'not open'};`, 5_000);
@@ -600,8 +615,9 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
       await js(`(function(){ var b=document.querySelector('[data-testid="provider-add"]'); if(b) b.click(); })()`);
       const form = await waitFor('provider form', `var s=document.querySelector('[data-testid="settings-panel"]'); var f=s?s.querySelector('[data-testid="provider-setup"]'):null;
         if(!f) return {ok:false, detail:'no form'};
-        var chips=f.querySelectorAll('[role="radiogroup"] [role="radio"]').length, key=f.querySelector('[data-testid="provider-api-key"]');
-        return {ok: chips === 9 && !!key && key.type === 'password' && !s.querySelector('[data-testid="provider-add"]'), detail: 'chips='+chips+' keyType='+(key?key.type:'none')};`, 5_000);
+        // KEY5:四张免费卡片 + 「其他服务商」里 7 个 chips(默认收起);密码框
+        var cards=f.querySelectorAll('[data-testid="provider-free"] [role="radio"]').length, chips=f.querySelectorAll('[data-testid="provider-chips"] [role="radio"]').length, key=f.querySelector('[data-testid="provider-api-key"]'), oth=f.querySelector('[data-testid="provider-other"]');
+        return {ok: cards === 4 && chips === 7 && !!oth && oth.open === false && !!key && key.type === 'password' && !s.querySelector('[data-testid="provider-add"]'), detail: 'cards='+cards+' chips='+chips+' otherOpen='+(oth?String(oth.open):'none')+' keyType='+(key?key.type:'none')};`, 5_000);
       if (!form[0]) return form;
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
       return waitFor('settings closed', `return {ok: !document.querySelector('[data-testid="settings-panel"]'), detail: 'closed'};`, 5_000);
@@ -1101,14 +1117,22 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
     await runWFb1Steps(sectionCtx);
     /* ========== fake:配置模型服务(KEY1:选服务商 → 粘贴密钥 → 保存;步骤体在 uiverify-keysetup.ts) ========== */
     await runKeySetupSteps(sectionCtx);
+    /* ========== fake:工作区的三处(POL2:菜单里的长路径 / 添加工作区的反馈 / 「文件」页签从工作区根开始;步骤体在 uiverify-pol2.ts) ========== */
+    await runPol2Steps(sectionCtx);
+    /* ========== fake:工作区可以移除(POL3:三处工作区行的行尾「移除」叉 / 打开菜单时重拉列表 / Tab 走到叉;步骤体在 uiverify-pol3.ts) ========== */
+    await runPol3Steps(sectionCtx);
     /* ========== fake:设置面板在窄窗下收窄(NARROW1:560 / 480 / 360 三个宽度;步骤体在 uiverify-narrow.ts) ========== */
     await runNarrowSteps(sectionCtx);
     /* ========== fake:主界面在窄窗下的布局(NARROW2:560 / 700 / 820 / 1100 四个宽度 + 对照 1280;步骤体在 uiverify-main-narrow.ts) ========== */
     await runMainNarrowSteps(sectionCtx);
 
+    /* ========== fake:更新(UPD1)—— 确认卡、安装程序真的被启动(替身)、启动失败(步骤体在 uiverify-upd1.ts)。
+       排在下面三步之前:那三步的最后一步点「稍后」之后胶囊在这次运行里不再出现 ========== */
+    await runUpd1Steps(sectionCtx);
+
     /* ========== fake:更新胶囊 + 浮层(mock update:state 三态;任务 13-C;蓝本 §5.8 ⑥)
        主进程直发 mock 状态:检查中静默 → 下载中(胶囊;浮层里是进度/速度/进度条)→ 就绪
-       ("重启更新"可点、无外链、apply 不崩)→ 失败(重试流转 + 稍后关闭)。 */
+       ("重启更新"可点、无外链;点了先弹确认卡)→ 失败(重试流转 + 稍后关闭)。 */
     const openUpdatePopover = (): Promise<[boolean, string]> => js(`(function(){ var b=document.querySelector('[data-testid="update-banner"]'); if(b) b.click(); })()`)
       .then(() => waitFor('update popover', `var p=document.querySelector('[data-testid="update-popover"]'); return {ok: !!p, detail: p ? 'open' : 'none'};`, 4_000));
     await step('更新胶囊:检查中静默无胶囊 → 下载中胶囊出现(浮层含 版本/字节/速度/进度条)', async () => {
@@ -1136,7 +1160,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
       const esc = await waitFor('popover closed, pill stays', `return {ok: !document.querySelector('[data-testid="update-popover"]') && !!document.querySelector('[data-testid="update-banner"]'), detail: 'popover='+(document.querySelector('[data-testid="update-popover"]')?'open':'closed')};`, 4_000);
       return [silent && dl[0] && esc[0], `checking 静默=${silent}; ${pill[1]}; ${dl[1]}; esc: ${esc[1]}`];
     });
-    await step('更新胶囊:就绪态"重启更新"可点、无外链引导,apply 触发 preload 且进程存活', async () => {
+    await step('更新胶囊:就绪态"重启更新"可点、无外链引导,点了先弹确认卡(两个按钮:手动安装 / 重启并安装;Esc 关掉,应用存活)', async () => {
       win.webContents.send('update:state', { checking: false, currentVersion: '0.2.9', latest: 'v0.3.0', notes: '修复若干问题', downloaded: true, error: '', channel: 'atomgit(国内)', progress: null });
       const pill = await waitFor('ready pill', `var b=document.querySelector('[data-testid="update-banner"]');
         return {ok: !!b && b.classList.contains('ready') && b.textContent.indexOf('重启更新')>=0, detail: 'pill='+(b?b.textContent:'none')};`, 5_000);
@@ -1150,13 +1174,16 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
         return {ok: !!btn && btn.disabled===false && links===0 && noExt, detail: 'btn='+(btn?btn.textContent:'none')+' links='+links+' noExt='+noExt};`, 5_000);
       await shot('update-ready');
       if (!ready[0]) return [false, `${pill[1]}; ${ready[1]}`];
-      // preload 桥在 + 点击后进程存活(mock 无安装包 → applyUpdate no-op 不退出;
-      // 主进程侧有 "apply requested" 日志行,由驱动器输出人审)。
-      const hasBridge = (await js(`typeof window.hmh.applyUpdate === 'function' && typeof window.hmh.checkUpdate === 'function'`)) as boolean;
+      // preload 桥在;UPD1:点「重启更新」先弹确认卡(「手动安装」「重启并安装」两个按钮),不再直接启动;
+      // 确认了才调 applyUpdate(真启动那一段在 uiverify-upd1.ts,要替身)。Esc 关掉确认卡后应用存活。
+      const hasBridge = (await js(`typeof window.hmh.applyUpdate === 'function' && typeof window.hmh.checkUpdate === 'function' && typeof window.hmh.revealUpdate === 'function'`)) as boolean;
       await js(`(function(){ var b=document.querySelector('[data-testid="update-popover"] .update-restart'); if(b) b.click(); })()`);
-      await sleep(800);
-      const alive = (await js(`!!document.querySelector('[data-testid="update-banner"]') && !!document.querySelector('.composer textarea')`)) as boolean;
-      return [hasBridge && alive, `preload applyUpdate/checkUpdate=${hasBridge}; 点击后胶囊与 composer 存活=${alive}; ${ready[1]}`];
+      const card = await waitFor('confirm card after restart', `var c=document.querySelector('[data-testid="update-confirm"]'); var m=c?c.querySelector('.update-confirm-manual'):null, g=c?c.querySelector('.update-confirm-restart'):null, p=document.querySelector('[data-testid="update-popover"]'); return {ok: !!m && m.textContent==='手动安装' && !!g && g.textContent==='重启并安装' && !p, detail: 'card='+(c?'open':'none')+' popover='+(p?'open':'closed')+' buttons='+(c?[].slice.call(c.querySelectorAll('button')).map(function(b){return b.textContent;}).join('/'):'' )};`, 4_000);
+      await shot('update-confirm');
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
+      await sleep(400);
+      const alive = (await js(`!document.querySelector('[data-testid="update-confirm"]') && !!document.querySelector('[data-testid="update-banner"]') && !!document.querySelector('.composer textarea')`)) as boolean;
+      return [hasBridge && card[0] && alive, `preload applyUpdate/checkUpdate/revealUpdate=${hasBridge}; 确认卡: ${card[1]}; Esc 关掉后胶囊与 composer 存活=${alive}; ${ready[1]}`];
     });
     await step('更新胶囊:失败态错误明细+重试流转,稍后可关闭', async () => {
       win.webContents.send('update:state', { checking: false, currentVersion: '0.2.9', latest: null, notes: '', downloaded: false, error: '全部检查通道失败(直连:超时(8s); atomgit(国内):HTTP 502; gh-proxy:超时(10s))', channel: '', progress: null });
@@ -1303,7 +1330,7 @@ async function runUiVerify(win: BrowserWindow, mode: 'fake' | 'real', hooks: UiV
     await step('Dock:Overview 真实数据(runtime 版本非无数据)', async () => {
       await js(`(function(){ var t=document.querySelector('.dock-tab[data-tab="overview"]'); if(t) t.click(); })()`);
       return waitFor('overview', `var rows=[].slice.call(document.querySelectorAll('.dock-row'));
-        var ver = rows.find(function(r){ return r.textContent.indexOf('runtime 版本')>=0; });
+        var ver = rows.find(function(r){ return r.textContent.indexOf('运行时版本')>=0; });
         return {ok: !!ver && ver.textContent.indexOf('无数据') < 0, detail: ver ? ver.textContent.replace(/\\s+/g,' ').slice(0,50) : 'no ver row'};`, 10_000);
     });
     await step('Dock:Diff 真实 git 状态(非加载中)', async () => {
@@ -1393,6 +1420,11 @@ export interface UiVerifyHooks {
   stopHost?(): Promise<void>;
   /** UIVERIFY keysetup 专用:探测与密钥页外开换成计数替身(探测仍走真实代码并记下地址;密钥页只记 URL,不打开浏览器)。 */
   stubKeySetup?(): { probes: string[]; opened: string[] };
+  /** UIVERIFY upd1 专用:「打开安装包所在位置」不开资源管理器,记下要选中的安装包;主进程到此刻打出来的日志行(数「apply:」有几行);
+   *  重新打开「安装程序正在启动」的闸(启动成功后它一直占着,生产形态应用那时已经退出)。 */
+  updateReveals?(): string[];
+  mainLog?(): string[];
+  rearmInstaller?(): boolean;
 }
 
 export function attachUiVerify(win: BrowserWindow, hooks: UiVerifyHooks): void {

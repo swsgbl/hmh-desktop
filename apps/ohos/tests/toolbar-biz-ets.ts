@@ -170,3 +170,49 @@ export function releasePageUrl(repo: string): string {
 export function toolbarMenuOwnsPick(wsOpen: boolean, docOpen: boolean, modelOpen: boolean, moreOpen: boolean): boolean {
   return wsOpen || docOpen || modelOpen || moreOpen
 }
+
+/**
+ * OUPD1(A1)深开鸿更新:公开 SDK 没有应用内装包接口,所以「有新版」时给用户复制一行安装命令,
+ * 用户打开系统「终端」(com.kaihong.terminal, root shell)粘贴回车:这一行自己下载安装包并 `bm install -r` 覆盖安装
+ * (应用数据保留)。三个纯函数,不碰界面;宿主机上有单测(tests/toolbar-biz-update.test.ts)。
+ * 两个安装包地址 2026-12-31 在本机终端 curl -I 都是 200。
+ */
+
+/** 资产文件名:HMH-OHOS-<去掉 v 的版本>.hap */
+export function hapAssetName(tag: string): string {
+  return 'HMH-OHOS-' + stripVersion(tag) + '.hap'
+}
+
+/** 某个发布源上这个 tag 的安装包地址。repo 是 ATOMGIT_REPO 就是 AtomGit 的地址,其余一律按 GitHub。 */
+export function assetUrl(repo: string, tag: string): string {
+  if (repo === ATOMGIT_REPO) {
+    return 'https://atomgit.com/' + ATOMGIT_REPO + '/releases/download/' + tag + '/' + hapAssetName(tag)
+  }
+  return 'https://github.com/' + GITHUB_REPO + '/releases/download/' + tag + '/' + hapAssetName(tag)
+}
+
+/** 给用户复制的那一行(一行,里面不许有换行):下载 → 另一家兜底 → 覆盖安装。repo = 这次检查命中的发布源,排第一。 */
+export function installCommand(repo: string, tag: string): string {
+  const file = '/data/local/tmp/HMH-OHOS-' + stripVersion(tag) + '.hap'
+  const first = assetUrl(repo, tag)
+  const second = assetUrl(repo === ATOMGIT_REPO ? GITHUB_REPO : ATOMGIT_REPO, tag)
+  return 'curl -fL -o ' + file + ' ' + first + ' || curl -fL -o ' + file + ' ' + second + '; bm install -r -p ' + file
+}
+
+/**
+ * OUPD2(2027-01-02 取证机实测):应用自己取安装包的地址顺序 —— 这次命中的发布源在前, 另一家兜底(同 installCommand 的两个地址)。
+ *  为什么不再只给命令:这张系统(OpenHarmony 6.1)的「终端」自己声明了 READ_PASTEBOARD 却没被授予, 剪贴板里的东西粘不进去
+ *  (hilog: Clipboard: GetData failed (status=201));命令本身在终端里是对的(curl 在 /data/ferrium/flat/usr/bin, bm install -r 成功),
+ *  只是用户到不了那一步。所以主路径改成:应用下载 → 系统「保存」对话框存进「下载」→ 文件管理器里双击安装包(实测双击即装,
+ *  右下角提示「应用安装成功」)。命令降为备选, 留给粘得进去的机器。
+ */
+export function assetUrls(repo: string, tag: string): string[] {
+  const first = assetUrl(repo, tag)
+  const second = assetUrl(repo === ATOMGIT_REPO ? GITHUB_REPO : ATOMGIT_REPO, tag)
+  return first === second ? [first] : [first, second]
+}
+
+/** OUPD2:取回来的东西算不算一个安装包 —— HTTP 200 且不少于 100000 字节(报错页 / 空文件不算;0.2.18 的包 3893757 字节) */
+export function looksLikeHap(code: number, bytes: number): boolean {
+  return code === 200 && bytes >= 100000
+}

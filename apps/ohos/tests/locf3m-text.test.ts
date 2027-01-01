@@ -21,7 +21,10 @@ const DEEPSEEK_KEY = 'sk-' + '0'.repeat(32)
 
 const KEYS = ['setupAdd', 'setupProvider', 'setupCustom', 'setupKeyPage', 'setupApiKey', 'setupKeyPh', 'setupModel', 'setupModelPh', 'setupChecking',
   'setupRecognized', 'setupRejected', 'setupUnreachable', 'setupUnrecognized', 'setupUnsafe', 'setupBadUrl', 'setupAdvanced', 'setupName',
-  'setupNameRule', 'setupBaseUrl', 'setupBaseUrlPh', 'setupSave']
+  'setupNameRule', 'setupBaseUrl', 'setupBaseUrlPh',
+  // OKEY5(2026-12-31):「免费开始」与三步的 9 条(这边的表插在 setupSave 前面;Windows i18n.ts L353-362 / L960-968)
+  'setupFreeTitle', 'setupFreeIntro', 'setupFreeBadge', 'setupStep1', 'setupStep2', 'setupStep3', 'setupStep3Wizard', 'setupOther', 'setupDefaultFree',
+  'setupSave']
 /** Windows 的 settings.setup*:按行取原文;带占位的几条取反引号里的那一串(${x} 换成 {x};英文 model / models 的单复数按「两个数」拆开) */
 function winStrings(key: string, nth: number): string[] {
   const lines = WIN.split('\n').filter((l) => l.trimStart().startsWith(key + ':'))
@@ -42,7 +45,7 @@ function winStrings(key: string, nth: number): string[] {
     assert.equal(body, "Detected: ${name} · ${n} ${n === 1 ? 'model' : 'models'}", `Windows 英文 setupRecognized 的表达式变了: ${body}`)
     return ['Detected: {name} · {n} models', 'Detected: {name} · {n} model']
   }
-  return [body.split('${name}').join('{name}').split('${host}').join('{host}')]
+  return [body.split('${name}').join('{name}').split('${host}').join('{host}').split('${model}').join('{model}')]
 }
 
 const st = (kind: string, id: string, host: string, count: number): ProbeStatus => ({ kind, id, host, count })
@@ -57,8 +60,8 @@ function textAfter(locale: string, ...events: Parameters<typeof providerSetupRed
 }
 const OK2 = probeOk(['deepseek-v4-pro', 'deepseek-flash'])
 
-test('LOC-F3m 文案: 21 条中英文与 Windows i18n.ts 的 settings.setup* 逐字相同(带占位的按模板比, 英文单复数拆两条)', () => {
-  assert.equal(KEYS.length, 21, 'Windows KEY1 的 settings.setup* 是 19 条, KEY3 加了 2 条')
+test('LOC-F3m 文案: 30 条中英文与 Windows i18n.ts 的 settings.setup* 逐字相同(带占位的按模板比, 英文单复数拆两条)', () => {
+  assert.equal(KEYS.length, 30, 'Windows KEY1 的 settings.setup* 是 19 条, KEY3 加了 2 条, KEY5 加了 9 条')
   for (const key of KEYS) {
     const zh = winStrings(key, 0)
     const en = winStrings(key, 1)
@@ -71,7 +74,7 @@ test('LOC-F3m 文案: 21 条中英文与 Windows i18n.ts 的 settings.setup* 逐
   }
 })
 
-test('LOC-F3m 文案: 表里没有多出来的条目 —— 产品文件里 zh 21 行、en 22 行(多的那一行是英文单复数)', () => {
+test('LOC-F3m 文案: 表里没有多出来的条目 —— 产品文件里 zh 30 行、en 31 行(多的那一行是英文单复数)', () => {
   const src = lf(join(here, '..', 'entry', 'src', 'main', 'ets', 'model', 'ProviderSetupText.ets'))
   const zhAt = src.indexOf('const zh: Record<string, string> = {')
   const enAt = src.indexOf('const en: Record<string, string> = {')
@@ -80,16 +83,16 @@ test('LOC-F3m 文案: 表里没有多出来的条目 —— 产品文件里 zh 2
   const rows = (seg: string): string[] => seg.split('\n').filter((l) => /^  'setup/.test(l))
   const zhRows = rows(src.slice(zhAt, enAt))
   const enRows = rows(src.slice(enAt, end))
-  assert.equal(zhRows.length, 21, 'zh 应 21 行')
-  assert.equal(enRows.length, 22, 'en 应 22 行')
+  assert.equal(zhRows.length, 30, 'zh 应 30 行')
+  assert.equal(enRows.length, 31, 'en 应 31 行')
   for (const l of zhRows.concat(enRows)) {
     assert.match(l, /^  '(setup\w+)': '[^'\\]*',$/, `表里有一行不是「键: 串」: ${l}`)
   }
   const names = enRows.map((l) => /'(setup\w+)'/.exec(l)![1])
   const want = KEYS.slice()
   want.splice(want.indexOf('setupRecognized') + 1, 0, 'setupRecognizedOne')
-  assert.deepEqual(names, want, 'en 的键 = Windows 的 21 条同序, 单复数那一条紧跟在 setupRecognized 后面')
-  assert.equal(names.length, 22)
+  assert.deepEqual(names, want, 'en 的键 = Windows 的 30 条同序, 单复数那一条紧跟在 setupRecognized 后面')
+  assert.equal(names.length, 31)
 })
 
 test('LOC-F3m 文案: setupText 的退路 —— 不认得的键原样返回;不是 en 的 locale 一律中文;单复数那一条只有英文有, 中文的「1 个」照用复数那一句', () => {

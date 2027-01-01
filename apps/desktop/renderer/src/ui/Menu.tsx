@@ -14,6 +14,12 @@ import { useEscapeLayer } from './layers.ts';
 import { boxOf, useFloatingPosition, type Box, type Side } from './position.ts';
 import { Tip } from './Tooltip.tsx';
 
+/**
+ * 行尾的「移除」叉(POL3;工作区菜单用):给了就画在行的最末尾(次要说明之后)。label = 无障碍名;tip = 悬停提示;
+ * disabled = 画着但不可点;onRemove = 点了做什么(点了只做这一件事,不算选中这一行)。
+ */
+export interface MenuRemove { label: string; tip?: string | undefined; disabled?: boolean | undefined; onRemove: () => void }
+
 export interface MenuItemData {
   label: ReactNode;
   icon?: IconName;
@@ -30,6 +36,7 @@ export interface MenuItemData {
   /** 执行后不关菜单(菜单内多次操作)。 */
   keepOpen?: boolean;
   onSelect?: () => void;
+  remove?: MenuRemove | undefined;
   /** 非空 = 子菜单。 */
   children?: MenuEntry[];
 }
@@ -78,6 +85,8 @@ export function Menu(props: MenuProps): ReactElement | null {
   const isSub = props.isSub === true;
   const rootRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const removeRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const hasRemove = entries.some((en) => en.kind === 'item' && en.remove !== undefined);
   const [active, setActive] = useState<number | null>(() => (props.initialActive === true ? nextSelectable(entries, null, 1) : null));
   const [sub, setSub] = useState<number | null>(null);
   const [subKeyboard, setSubKeyboard] = useState(false);
@@ -159,6 +168,18 @@ export function Menu(props: MenuProps): ReactElement | null {
     en.onSelect?.();
     if (en.keepOpen !== true) (props.closeAll ?? onClose)();
   };
+  const removeOf = (i: number): void => {
+    const en = entries[i];
+    const rm = en?.kind === 'item' ? en.remove : undefined;
+    if (en?.kind !== 'item' || rm === undefined || rm.disabled === true) return;
+    rm.onRemove();
+    if (en.keepOpen !== true) (props.closeAll ?? onClose)();
+  };
+  /** Tab 的停靠点(文档顺序):每一行的项,后面跟它行尾能点的叉。 */
+  const tabStops = (): Array<HTMLElement | null> => entries.flatMap((en, i): Array<HTMLElement | null> => {
+    if (!selectable(en)) return [];
+    return [itemRefs.current[i] ?? null, en.remove !== undefined && en.remove.disabled !== true ? (removeRefs.current[i] ?? null) : null];
+  });
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
     const cur = active === null ? undefined : entries[active];
@@ -177,10 +198,20 @@ export function Menu(props: MenuProps): ReactElement | null {
         onClose();
         break;
       case 'Enter': case ' ':
+        // 焦点在行尾的叉上:回车 / 空格是那个按钮自己的事(移除),不走这一行的「选中」
+        if (e.target instanceof HTMLElement && e.target.classList.contains('menu-remove')) break;
         e.preventDefault();
         if (active !== null) activate(active);
         break;
-      case 'Tab': e.preventDefault(); break;
+      case 'Tab': {
+        // 菜单里 Tab 照旧不动;带行尾叉的菜单(工作区)让 Tab 在「行 → 它的叉 → 下一行」之间走:两个都是真按钮,键盘都要走得到
+        e.preventDefault();
+        if (!hasRemove) break;
+        const stops = tabStops();
+        const at = stops.findIndex((el) => el !== null && el === e.target);
+        (at < 0 ? stops[0] : stops[at + (e.shiftKey ? -1 : 1)])?.focus({ preventScroll: true });
+        break;
+      }
       default: return;
     }
     // 子菜单里处理过的按键不再冒泡给父菜单(portal 的事件沿 React 树冒泡)
@@ -203,7 +234,8 @@ export function Menu(props: MenuProps): ReactElement | null {
           if (en.kind === 'separator') return <div key={i} className="menu-sep" role="separator" />;
           if (en.kind === 'label') return <div key={i} className="menu-label">{en.label}</div>;
           const isSubOpen = sub === i;
-          return (
+          const rm = en.remove;
+          const item = (
             <button
               key={i}
               ref={(el) => { itemRefs.current[i] = el; }}
@@ -224,6 +256,27 @@ export function Menu(props: MenuProps): ReactElement | null {
               <span className="menu-tail">{en.meta !== undefined ? <span className="menu-meta">{en.meta}</span> : null}{en.shortcut !== undefined && <span className="menu-shortcut">{en.shortcut}</span>}</span>
               {en.children !== undefined && en.children.length > 0 && <Icon name="chevron-right" size={12} className="menu-sub-caret" />}
             </button>
+          );
+          if (rm === undefined) return item;
+          // 按钮里不能再放按钮(网页版同一行也是两个并排的真按钮):行尾有叉的行,外面多包一层盒子;别的行与以前一个字不差
+          return (
+            <div key={i} className="menu-row" role="none">
+              {item}
+              <Tip label={rm.tip ?? ''}>
+                <button
+                  type="button"
+                  ref={(el) => { removeRefs.current[i] = el; }}
+                  className="menu-remove"
+                  aria-label={rm.label}
+                  disabled={rm.disabled === true}
+                  onMouseEnter={() => { if (selectable(en)) setActive(i); }}
+                  onFocus={() => { if (selectable(en)) setActive(i); }}
+                  onClick={(e) => { e.stopPropagation(); removeOf(i); }}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              </Tip>
+            </div>
           );
         })}
         {subEntry !== undefined && subEntry.kind === 'item' && subAnchor !== null && (
@@ -259,15 +312,16 @@ export function useMenuTrigger(open: boolean, openMenu: (keyboard: boolean) => v
   };
 }
 
-export interface PopupOption<T extends string> { value: T; label: string }
+export interface PopupOption<T extends string> { value: T; label: string; remove?: MenuRemove | undefined }
 
 /**
  * 弹出按钮(蓝本 §5.3,替换全部原生 <select>):外观同 bordered 按钮,文字 + ChevronsUpDown,
  * 菜单里当前项前打勾(勾为 accent)。iconOnly = 只留图标(侧栏的紧凑过滤按钮)。
+ * onOpen = 菜单每次打开时先做一件事(工作区弹出钮借此重拉一次列表);选项带 remove = 行尾画「移除」叉。
  */
-export function PopupButton<T extends string>({ ariaLabel, tip, value, options, onChange, icon, iconOnly, disabled, testId, align }: {
+export function PopupButton<T extends string>({ ariaLabel, tip, value, options, onChange, icon, iconOnly, disabled, testId, align, onOpen }: {
   ariaLabel: string; tip?: string; value: T; options: readonly PopupOption<T>[]; onChange: (v: T) => void;
-  icon?: IconName; iconOnly?: boolean; disabled?: boolean; testId?: string; align?: Side['align'];
+  icon?: IconName; iconOnly?: boolean; disabled?: boolean; testId?: string; align?: Side['align']; onOpen?: (() => void) | undefined;
 }): ReactElement {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<Box | null>(null);
@@ -276,6 +330,7 @@ export function PopupButton<T extends string>({ ariaLabel, tip, value, options, 
     if (triggerRef.current === null) return;
     setKeyboard(kb);
     setAnchor(boxOf(triggerRef.current.getBoundingClientRect()));
+    onOpen?.();
   };
   const closeMenu = useCallback((): void => setAnchor(null), []);
   const trigger = useMenuTrigger(anchor !== null, openMenu, closeMenu);
@@ -299,7 +354,7 @@ export function PopupButton<T extends string>({ ariaLabel, tip, value, options, 
       </Tip>
       {anchor !== null && (
         <Menu
-          entries={options.map((o) => mi({ label: o.label, checked: o.value === value, onSelect: () => onChange(o.value) }))}
+          entries={options.map((o) => mi({ label: o.label, checked: o.value === value, onSelect: () => onChange(o.value), ...(o.remove !== undefined ? { remove: o.remove } : {}) }))}
           anchor={anchor}
           align={align}
           onClose={closeMenu}

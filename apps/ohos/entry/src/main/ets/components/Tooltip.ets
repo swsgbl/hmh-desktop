@@ -74,6 +74,45 @@ const MEASURE_MS = 16
 
 let tipTimer: number = -1
 let tipAnchor: TipAnchor = new TipAnchor()
+/** 正显示的提示条挂在哪个控件上(按 id 排的才有;Windows TooltipHost 的 anchorEl) */
+let tipAnchorId: string = ''
+let tipWatch: number = -1
+/** 显示期间多久看一眼锚点还在不在文档里(Windows WATCH_MS) */
+const WATCH_MS: number = 300
+
+/** 锚点被卸载时不会再有 onHover(false) / 失焦(关掉设置面板、切页签):显示期间盯着它, 不在就收起 */
+function tipWatchStart(id: string): void {
+  tipAnchorId = id
+  if (tipWatch >= 0) {
+    return
+  }
+  tipWatch = setInterval(() => {
+    if ((AppStorage.get<string>('tipText') ?? '') === '') {
+      tipWatchStop()
+      return
+    }
+    if (tipAnchorId === '') {
+      return
+    }
+    let gone: boolean = true
+    try {
+      gone = TipAnchor.byId(tipAnchorId) === null
+    } catch (e) {
+      gone = true
+    }
+    if (gone) {
+      tipWatchStop()
+      tipHide()
+    }
+  }, WATCH_MS)
+}
+
+function tipWatchStop(): void {
+  if (tipWatch >= 0) {
+    clearInterval(tipWatch)
+    tipWatch = -1
+  }
+}
 
 /** 悬停进入: 600ms 后显示(Windows TooltipHost.schedule); 锚点按控件 id 取 */
 export function tipScheduleId(label: string, id: string): void {
@@ -81,11 +120,11 @@ export function tipScheduleId(label: string, id: string): void {
   if (a === null) {
     return
   }
-  tipSchedule(label, a)
+  tipSchedule(label, a, id)
 }
 
 /** 悬停进入: 600ms 后显示(Windows TooltipHost.schedule) */
-export function tipSchedule(label: string, a: TipAnchor): void {
+export function tipSchedule(label: string, a: TipAnchor, id: string = ''): void {
   tipHide()
   if (label === '') {
     return
@@ -99,11 +138,12 @@ export function tipSchedule(label: string, a: TipAnchor): void {
     AppStorage.setOrCreate('tipW', a.w)
     AppStorage.setOrCreate('tipH', a.h)
     AppStorage.setOrCreate('tipRev', (AppStorage.get<number>('tipRev') ?? 0) + 1)
+    tipWatchStart(id)
   }, DELAY_MS)
 }
 
 /** 立即显示(键盘聚焦路径) */
-export function tipShowNow(label: string, a: TipAnchor): void {
+export function tipShowNow(label: string, a: TipAnchor, id: string = ''): void {
   if (tipTimer >= 0) {
     clearTimeout(tipTimer)
     tipTimer = -1
@@ -113,6 +153,7 @@ export function tipShowNow(label: string, a: TipAnchor): void {
   }
   tipAnchor = a
   AppStorage.setOrCreate('tipText', label)
+  tipWatchStart(id)
   AppStorage.setOrCreate('tipX', a.x)
   AppStorage.setOrCreate('tipY', a.y)
   AppStorage.setOrCreate('tipW', a.w)
@@ -122,6 +163,7 @@ export function tipShowNow(label: string, a: TipAnchor): void {
 
 /** 收起(移开 / 点击 / 滚动 / 失焦 / 缩放) */
 export function tipHide(): void {
+  tipWatchStop()
   if (tipTimer >= 0) {
     clearTimeout(tipTimer)
     tipTimer = -1

@@ -114,7 +114,8 @@ export async function runWProv1WizardStep(ctx: StepContext): Promise<void> {
     // 配置页上是 ProviderSetup(与设置页同一个组件):服务商 chips + 密钥框;接口地址与名称在「高级」里
     const form = await waitFor('config form (no provider has a key)', `
       var f=document.querySelector('.wizard-overlay [data-testid="provider-setup"]');
-      return {ok: !!f && f.querySelectorAll('[role="radio"]').length === 9, detail: f ? ('chips='+f.querySelectorAll('[role="radio"]').length) : ('no form; card='+(document.querySelector('.wizard-card')||{}).className)};`, 12_000);
+      // KEY5:四张免费卡片 + 「其他服务商」里 7 个 chips(收着的 <details> 里的内容也在结构里)
+      return {ok: !!f && f.querySelectorAll('[role="radio"]').length === 11 && f.querySelectorAll('[data-testid="provider-free"] [role="radio"]').length === 4, detail: f ? ('radios='+f.querySelectorAll('[role="radio"]').length) : ('no form; card='+(document.querySelector('.wizard-card')||{}).className)};`, 12_000);
     if (!form[0]) return form;
     await fillCustom(ctx, '.wizard-overlay', NAME, BASE_URL, MODEL);
     const filled = await waitFor('config form filled', setupValues('.wizard-overlay [data-testid="provider-setup"]', { name: NAME, baseUrl: BASE_URL, model: MODEL }), 4_000);
@@ -236,10 +237,16 @@ export async function runWProv1Steps(ctx: StepContext): Promise<void> {
     const evidence = await evidenceShot(ctx, 'wprov1-composer-no-model-hint.png');
     await js(`(function(){ var b=document.querySelector('${SETUP_BTN}'); if(b) b.click(); })()`);
     const settings = await waitFor('「去配置」opens settings › providers', SETTINGS_ON_PROVIDERS, 5_000);
+    // KEY5:从「去配置」进来 —— 默认选中第一张免费卡片(智谱 GLM)、编号的三步摆出来、焦点在密钥框上
+    const freeEntry = await waitFor('「去配置」: the first free card is picked, the three steps are shown, the key box has focus', `
+      var f=document.querySelector('${SETUP}'); if(!f) return {ok:false, detail:'no form'};
+      var on=[].slice.call(f.querySelectorAll('[role="radio"][aria-checked="true"]')).map(function(x){ return x.getAttribute('data-testid'); });
+      var k=f.querySelector('[data-testid="provider-api-key"]'), st=f.querySelector('[data-testid="provider-steps"]');
+      return {ok: on.length===1 && on[0]==='provider-free-zhipu' && !!st && !!k && document.activeElement===k, detail: 'checked='+on.join(',')+' steps='+!!st+' focus='+(document.activeElement ? (document.activeElement.getAttribute('data-testid')||String(document.activeElement.className).split(' ')[0]) : 'none')};`, 4_000);
     await esc(ctx);
     const settingsClosed = await closeSettings(ctx);
-    return [shown[0] && notSent && settings[0] && settingsClosed[0],
-      `提示行: ${shown[1]}; 未发出: /api/task 计数 ${before?.tasks} → ${after?.tasks}、草稿保留=${h.draft === TEXT}、运行胶囊=${h.runChip}、用户轮=${h.userTurns}、错误卡=${h.errorCards}; 「去配置」: ${settings[1]} / ${settingsClosed[1]}; 证据图: ${evidence}`];
+    return [shown[0] && notSent && settings[0] && freeEntry[0] && settingsClosed[0],
+      `提示行: ${shown[1]}; 未发出: /api/task 计数 ${before?.tasks} → ${after?.tasks}、草稿保留=${h.draft === TEXT}、运行胶囊=${h.runChip}、用户轮=${h.userTurns}、错误卡=${h.errorCards}; 「去配置」: ${settings[1]}; 免费开始: ${freeEntry[1]}; ${settingsClosed[1]}; 证据图: ${evidence}`];
   });
 
   /* ========== 2. 错误卡:这类失败说人话 ========== */
@@ -303,10 +310,12 @@ export async function runWProv1Steps(ctx: StepContext): Promise<void> {
       if (!opened[0]) return opened;
       await ctx.clickTab(SETTINGS, 'providers');
       await js(`(function(){ var b=document.querySelector('${SETTINGS} [data-testid="provider-add"]'); if(b) b.click(); })()`);
+      // KEY5:上一步从「去配置」进来时默认选中了第一张免费卡片(智谱 GLM),关掉设置不清这个选择 —— 选中的只许是它;密钥框必须是空的
       const fresh = await waitFor('form open and empty', `
         var f=document.querySelector('${SETUP}'); if(!f) return {ok:false, detail:'no form'};
-        var k=f.querySelector('[data-testid="provider-api-key"]'), on=f.querySelectorAll('[role="radio"][aria-checked="true"]').length;
-        return {ok: k !== null && k.value === '' && on === 0, detail: 'keyEmpty='+(k ? k.value === '' : 'no key field')+' chipsChecked='+on};`, 4_000);
+        var k=f.querySelector('[data-testid="provider-api-key"]'), on=[].slice.call(f.querySelectorAll('[role="radio"][aria-checked="true"]')).map(function(x){ return x.getAttribute('data-testid'); });
+        var pickedOk = on.length === 0 || (on.length === 1 && on[0] === 'provider-free-zhipu');
+        return {ok: k !== null && k.value === '' && pickedOk, detail: 'keyEmpty='+(k ? k.value === '' : 'no key field')+' checked='+on.join(',')};`, 4_000);
       if (!fresh[0]) return fresh;
       await fillCustom(ctx, SETTINGS, name, BASE_URL, model);
       return waitFor('provider form filled', setupValues(SETUP, { name, baseUrl: BASE_URL, model }), 4_000);

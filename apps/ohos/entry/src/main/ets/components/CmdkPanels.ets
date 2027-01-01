@@ -39,6 +39,22 @@ export struct CommandPalette {
   private inputCtl: TextInputController = new TextInputController()
   private opened: boolean = false
 
+  /** POL5(model/FocusHandoff.ets;Windows ui/dialog.ts useDialogFocus:打开时聚焦面板里的搜索框):
+   *  输入区 / 侧栏搜索框聚焦时打开的面板拿不到焦点 —— 聚焦中的输入框不会被新节点的 defaultFocus 抢走, Index 打开面板前已先让它
+   *  退出编辑态(AppStorage inputHandoffRev), 这里挂上之后主动把焦点请进搜索框。节点要下一帧才在, 所以晚一点再要;
+   *  要不到(节点还没挂上时返回 false)再试一次。取证机实测(2027-01-01 23:05):不做这一步, Ctrl+K 之后打的字进了面板背后的输入区。 */
+  aboutToAppear(): void {
+    this.focusSearch(2)
+  }
+
+  private focusSearch(tries: number): void {
+    setTimeout((): void => {
+      let ok = false
+      try { ok = focusControl.requestFocus('tip-cmdk-search') } catch (e) { ok = false }
+      if (!ok && tries > 1) { this.focusSearch(tries - 1) }
+    }, 40)
+  }
+
   private tc(v: string): string {
     return this.themeRev >= 0 ? v : v
   }

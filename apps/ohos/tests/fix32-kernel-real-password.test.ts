@@ -50,7 +50,7 @@ test('FIX-32 ① Windows 基准未变: 内核页无条件结构, 无地址 / 令
   assert.ok(!/<input|<Field|TextField/.test(seg), 'Windows 内核页出现输入框? 如实登记')
   assert.ok(!/S\.save\b|testConn|Test connection/i.test(seg), 'Windows 内核页出现保存 / 测试连接? 如实登记')
   // 密码框: KEY1(Windows @ 1d08821)起在 components/ProviderSetup.tsx(provider-api-key)= type="password", 是那里唯一的密码框, 没有哪个输入框的 type 写成会变的;设置面板整个文件无显隐控件
-  assert.strictEqual(winSetup.match(/<input type="password"/g)?.length, 1, 'Windows 密码框不再是 password(应在 ProviderSetup.tsx 里恰好 1 处)')
+  assert.strictEqual(winSetup.match(/<input[^>]*type="password"/g)?.length, 1, 'Windows 密码框不再是 password(应在 ProviderSetup.tsx 里恰好 1 处)')
   assert.ok(!/type=\{/.test(winSetup), 'Windows 添加模型服务里有输入框的 type 写成了会变的(显隐)? 如实登记')
   assert.ok(!/Show|Hide|显示|隐藏|eye/i.test(winPanel), 'Windows 设置出现显隐控件? 如实登记')
 })

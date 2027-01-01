@@ -61,27 +61,38 @@ const child = spawn(exe, args, {
   },
 });
 let tail = '';
+// 控制台每行截到 300 字符;没过的那一步整行打印(至多 4000)—— 红步骤的明细常常就在被截掉的那一段里(全文在 <shots>/uiverify-last.log)
+const lineLimit = (line) => (line.includes('UIVERIFY FAIL') ? 4_000 : 300);
+// 管道是按块来的,一行可能被切成两块:留着手尾,拼到下一块再按整行处理(整行打印的那一步才真的是整行)
+let pending = '';
+const emit = (line) => {
+  if (line.includes('UIVERIFY') || line.includes('hmh-desktop:host') || line.includes('hmh-desktop:install') || line.includes('hmh-desktop:update')) console.log(line.slice(0, lineLimit(line)));
+};
 child.stdout.on('data', (d) => {
   const s = d.toString();
   tail = (tail + s).slice(-8_000);
-  for (const line of s.split(/\r?\n/)) {
-    if (line.includes('UIVERIFY') || line.includes('hmh-desktop:host') || line.includes('hmh-desktop:install') || line.includes('hmh-desktop:update')) console.log(line.slice(0, 300));
-  }
+  pending += s;
+  const lines = pending.split(/\r?\n/);
+  pending = lines.pop() ?? '';
+  for (const line of lines) emit(line);
 });
 child.stderr.on('data', (d) => { tail += d.toString(); });
 child.on('exit', (code) => {
-  if (code !== 0 && !tail.includes('UIVERIFY SUMMARY')) {
-    console.error('--- crashed before summary; stdout/stderr tail ---');
+  if (pending !== '') { emit(pending); pending = ''; }
+  // 没有结论行就不算过:应用在跑到 SUMMARY 之前退出(哪怕退出码是 0 —— 例如更新那一步本该留在应用里却退了)或崩了,都是没验完
+  const summarised = tail.includes('UIVERIFY SUMMARY');
+  if (!summarised) {
+    console.error(`--- ${code === 0 ? 'exited' : 'crashed'} before summary (exit code ${code}); stdout/stderr tail ---`);
     console.error(tail.slice(-2_000));
   }
-  process.exit(code ?? 1);
+  process.exit(summarised && code === 0 ? 0 : 1);
 });
-// 硬超时:fake 4 分钟;real 只读 5 分钟;real 含真实任务 8 分钟(模型回复可慢);
+// 硬超时:fake 5 分钟(POL1 起完整一轮多了 5 步:上一棒实测 194 秒,再加约 30 秒,离 4 分钟的线太近);real 只读 5 分钟;real 含真实任务 8 分钟(模型回复可慢);
 // 真实更新 20 分钟(112MB 慢速 CDN 兜底)
 const realTask = process.argv.includes('--real-task');
 const hardTimeout = updateReal ? 1_200_000
   : forgeReal ? 420_000
   : wizardVariant === 'install' ? 720_000
   : mode === 'real' ? (realTask ? 480_000 : 300_000)
-  : 240_000;
+  : 300_000;
 setTimeout(() => { try { child.kill(); } catch {} }, hardTimeout);

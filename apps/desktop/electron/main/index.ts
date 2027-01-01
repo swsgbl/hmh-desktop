@@ -33,6 +33,7 @@ import { createForge, forgeFixtures, checkHost, checkRepo, checkState, type Forg
 import { resolveAttachedRuntime, resolveRuntime, type RuntimeFallback } from './runtime-resolve.ts';
 import { AttachedRuntimeSupervisor } from './attached-host.ts';
 import { streamChunkPayload } from './stream-chunk.ts';
+import { buildInstallArgs, isPerMachineInstall, launchFailureCode, launchInstaller, uiverifyStandInArgs } from './update-apply.ts';
 
 const here = import.meta.dirname ?? '.';
 const isDev = process.env.HMH_DESKTOP_DEV === '1';
@@ -52,9 +53,15 @@ function redact(s: string): string {
   }
   return out;
 }
+/** 验收可观测:UIVERIFY 下把主进程自己打出来的日志行留一份(驱动据此数「apply:」有几行)。 */
+const uvLog: string[] = [];
 function logInfo(tag: string, msg: string): void {
-  console.log(`[hmh-desktop:${tag}] ${redact(msg)}`);
+  const line = `[hmh-desktop:${tag}] ${redact(msg)}`;
+  console.log(line);
+  if (process.env.HMH_DESKTOP_UIVERIFY === '1') uvLog.push(line);
 }
+/** 安装程序正在启动(从这一次请求到进程创建成功 / 失败为止)。确认后到退出前的几十毫秒里再点一次胶囊 / ⋯ 菜单,不会启动第二个。 */
+let launching = false;
 
 /* ---- 单实例 ---- */
 if (!app.requestSingleInstanceLock()) {
@@ -242,8 +249,8 @@ if (!app.requestSingleInstanceLock()) {
 
   /* ---- 应用内更新(2026-10-26:自研轻量更新器,零依赖;GitHub Releases 通道)
      流程:启动 30s 后静默检查 → fetch latest release tag → 比版本 → 后台流式
-     下载 Setup exe 到临时目录(进度推送 renderer 横幅)→"重启更新"→ 退出应用
-     后 NSIS /S /D=原目录 静默覆盖安装(下次启动即新版)——全程不跳浏览器。
+     下载 Setup exe 到临时目录(进度推送 renderer 横幅)→"重启更新"→ 确认卡 →
+     启动安装程序、启动成功了才退出应用(下次启动即新版;UPD1)——全程不跳浏览器。
      2026-10-29 双通道根修(用户国内收不到推送):检查通道镜像回退链
      (直连 8s → gh-proxy → ghfast)+ 命中通道粘性记忆 + 下载同源优先。
      同日任务 13-C:atomgit 国内首选通道(链第二位,国内直连匿名可读)+ 流式
@@ -256,9 +263,16 @@ if (!app.requestSingleInstanceLock()) {
   };
   const UPDATE_FORCE_TAG = process.env.HMH_DESKTOP_UPDATE_FORCE_TAG ?? '';
   interface UpdateProgress { received: number; total: number; speedBps: number }
-  interface UpdateState { checking: boolean; currentVersion: string; latest: string | null; notes: string; downloaded: boolean; error: string; channel: string; progress: UpdateProgress | null }
-  let updateState: UpdateState = { checking: false, currentVersion: app.getVersion(), latest: null, notes: '', downloaded: false, error: '', channel: '', progress: null };
+  /** launchError:安装程序没启动起来的原因(spawn 的 code;'' = 没有这种失败)。界面靠它把「没启动起来」与「检查失败」分开。 */
+  interface UpdateState { checking: boolean; currentVersion: string; latest: string | null; notes: string; downloaded: boolean; error: string; channel: string; progress: UpdateProgress | null; launchError: string }
+  let updateState: UpdateState = { checking: false, currentVersion: app.getVersion(), latest: null, notes: '', downloaded: false, error: '', channel: '', progress: null, launchError: '' };
   let installerPath: string | null = null;
+  /** 验收替身:HMH_DESKTOP_UIVERIFY_INSTALLER=<cmd.exe 副本的路径>。设了它,「重启并安装」真的走 launchInstaller 去打这个替身,但应用不退出;只在 UIVERIFY 下认。
+   *  UIVERIFY 下没设它时不启动任何东西 —— 连 --update-real 真下载下来的安装包也不启动:这一步修好之后,误点一步就会把开发机的 electron dist 装坏。 */
+  const UIVERIFY_INSTALLER = process.env.HMH_DESKTOP_UIVERIFY === '1' ? (process.env.HMH_DESKTOP_UIVERIFY_INSTALLER ?? '') : '';
+  const installerToLaunch = (): string | null => (process.env.HMH_DESKTOP_UIVERIFY === '1' ? (UIVERIFY_INSTALLER === '' ? null : UIVERIFY_INSTALLER) : installerPath);
+  /** UIVERIFY 专用:「打开安装包所在位置」在验收下不开资源管理器,只记下要选中的安装包。 */
+  const updateReveals: string[] = [];
   const bumpUpdate = (patch: Partial<UpdateState>): void => {
     updateState = { ...updateState, ...patch };
     for (const w of BrowserWindow.getAllWindows()) {
@@ -390,25 +404,41 @@ if (!app.requestSingleInstanceLock()) {
       bumpUpdate({ error: `下载失败: ${String(err).slice(0, 120)}`, progress: null });
     }
   }
-  function applyUpdate(): void {
-    // 验收可观测:每次 apply 请求都留日志(mock/无安装包时点击"重启更新"
+  /** 启动安装程序,启动成功了才退出应用(安装器带着 --updated:先等应用自己退出再动手)。参数与权限的规矩在 update-apply.ts。
+   *  启动失败(安装包不在了、没有权限、被杀毒软件拦下…):留在应用里,状态改成失败并把原因推给界面。
+   *  防重入:启动中再来请求直接回话 busy,不重复启动。 */
+  function applyUpdate(): { ok: boolean; busy?: boolean } {
+    const target = installerToLaunch();
+    // 验收可观测:每次 apply 请求都留日志(没有可启动的安装包时点击"重启更新"
     // 不退出,UIVERIFY 断言"点击后进程存活"配合这行日志构成完整证据链)。
-    logInfo('update', `apply requested (installer=${installerPath === null ? 'none' : basename(installerPath)})`);
-    if (installerPath === null) return;
-    // 退出当前应用后由安装器静默覆盖安装(装回原目录)。NSIS assisted 规则:
-    // /S 且 /D=path 必须最后一个参数、值不加引号(含空格也不加)——node spawn
-    // 默认会给含空格参数加引号导致 NSIS 解析错路径(实测装坏目录),故用
-    // windowsVerbatimArguments 原样传递。
-    const installDir = dirname(process.execPath);
-    const child = spawn(`"${installerPath}" /S /D=${installDir}`, {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-      shell: false,
-      windowsVerbatimArguments: true,
-    });
-    child.unref();
-    logInfo('update', `apply: ${installerPath} → ${installDir}`);
+    logInfo('update', `apply requested (installer=${target === null ? 'none' : basename(target)})`);
+    if (target === null) return { ok: false };
+    if (launching) {
+      logInfo('update', 'apply skipped: the installer is already being launched');
+      return { ok: true, busy: true };
+    }
+    launching = true;
+    void launchUpdate(target);
+    return { ok: true };
+  }
+  async function launchUpdate(target: string): Promise<void> {
+    try {
+      const installDir = dirname(process.execPath);
+      const installArgs = buildInstallArgs(installDir, isPerMachineInstall(installDir));
+      logInfo('update', `apply: ${target} → ${installDir}`);
+      const { child, spawned } = launchInstaller(spawn, target, UIVERIFY_INSTALLER !== '' ? uiverifyStandInArgs(target, installArgs) : installArgs);
+      await spawned;
+      child.unref();
+    } catch (err) {
+      // 启动失败:闸重新打开(可以再试一次),留在应用里
+      const code = launchFailureCode(err);
+      logInfo('update', `apply failed: ${code}`);
+      bumpUpdate({ downloaded: false, error: `没能启动安装程序(${code})`, launchError: code, progress: null });
+      launching = false;
+      return;
+    }
+    // 启动成功:应用退出,闸就一直占着(生产形态下不会再有请求被处理)。验收形态应用不退出,由驱动在下一步之前重新打开闸
+    if (UIVERIFY_INSTALLER !== '') return;
     app.exit(0);
   }
 
@@ -463,7 +493,7 @@ if (!app.requestSingleInstanceLock()) {
           {
             label: '检查更新…',
             click: (): void => {
-              if (updateState.downloaded) { applyUpdate(); return; }
+              if (updateState.downloaded) { sendMenuAction('update-apply'); return; }
               void checkForUpdates().then((st) => {
                 const newer = st.latest !== null && (cmpVersion(st.currentVersion, st.latest) < 0 || UPDATE_FORCE_TAG !== '');
                 showInfoBox({
@@ -1039,10 +1069,21 @@ if (!app.requestSingleInstanceLock()) {
       if (!senderTrusted(event.senderFrame)) return { error: 'untrusted sender', code: 'FORBIDDEN' };
       return checkForUpdates();
     });
+    // 界面先弹确认卡,确认后才到这里;这里立刻回话(安装程序启动中再来 = busy),安装程序启动成功后应用自己退出(回话与否都不影响)
     ipcMain.handle('bridge:apply-update', (event) => {
       if (!senderTrusted(event.senderFrame)) return { error: 'untrusted sender', code: 'FORBIDDEN' };
-      if (installerPath === null) return { error: 'no installer downloaded', code: 'HOST_NOT_READY' };
-      applyUpdate();
+      if (installerToLaunch() === null) return { error: 'no installer downloaded', code: 'HOST_NOT_READY' };
+      return applyUpdate();
+    });
+    // 「打开安装包所在位置」(杀毒软件拦截、权限被拒时的出路):在资源管理器里选中已下载的安装包
+    ipcMain.handle('update:reveal', (event) => {
+      if (!senderTrusted(event.senderFrame)) return { error: 'untrusted sender', code: 'FORBIDDEN' };
+      const target = installerToLaunch();
+      if (target === null) return { error: 'no installer downloaded', code: 'HOST_NOT_READY' };
+      // 安装包已经不在了(临时目录被清、启动失败就是 ENOENT 的那种):资源管理器里没东西可选,如实回错误,界面说一声
+      if (!existsSync(target)) return { error: 'installer file is missing', code: 'HOST_NOT_READY' };
+      if (process.env.HMH_DESKTOP_UIVERIFY === '1') updateReveals.push(target);
+      else shell.showItemInFolder(target);
       return { ok: true };
     });
 
@@ -1411,6 +1452,17 @@ if (!app.requestSingleInstanceLock()) {
       return hostCall(event, (c) => c.postJson<{ ok: boolean }>('/api/workspaces', { name: n === '' ? undefined : n, path: p }));
     });
 
+    // 从列表移除工作区(POL3;只动列表,不删文件)。成了顺手换掉 forge 的允许根,与列表保持一致
+    ipcMain.handle('bridge:workspace-delete', (event, id: unknown) => {
+      const wid = typeof id === 'string' ? id.slice(0, 60) : '';
+      if (wid === '') return Promise.resolve({ error: 'id required', code: 'BAD_REQUEST' });
+      return hostCall(event, async (c) => {
+        const r = await c.postJson<{ ok: boolean; current: string; items: Array<{ id: string; name: string; path: string }> }>('/api/workspaces/delete', { id: wid });
+        wsRootsCache = r.items.map((w) => w.path);
+        return r;
+      });
+    });
+
     // ---- 会话归档/删除(移入 archive/trash,可恢复;runtime 权威) ----
     ipcMain.handle('bridge:session-op', (event, id: unknown, op: unknown) => {
       const sid = typeof id === 'string' ? id.replace(/[^a-zA-Z0-9_:.@-]/g, '').slice(0, 80) : '';
@@ -1706,6 +1758,11 @@ if (!app.requestSingleInstanceLock()) {
             keySetup.openKeyPage = (url) => { counts.opened.push(url); };
             return counts;
           },
+          // UIVERIFY upd1 专用:「打开安装包所在位置」记下要选中的安装包,不开资源管理器;主进程的日志行留给驱动数;
+          // 启动成功之后闸还占着(生产形态应用那时已经退出)—— 下一步要再启动时由驱动重新打开
+          updateReveals: () => updateReveals,
+          mainLog: () => uvLog,
+          rearmInstaller: (): boolean => { const held = launching; launching = false; return held; },
         });
       }
       const shotsDir = process.env.HMH_DESKTOP_MATERIAL_SHOTS;
@@ -1843,7 +1900,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     await check('window.hmh 只有白名单方法(无 ipcRenderer/额外面)', async () => {
       const r = (await js('Object.keys(window.hmh || {}).sort().join(",")')) as string;
-      const allow = ['applyUpdate', 'approve', 'approvalGet', 'approvalSet', 'browseRuntime', 'checkUpdate', 'chromeTheme', 'cognitive', 'detectRuntime', 'diff', 'exportSession', 'forgeAction', 'forgeIssues', 'forgeLogin', 'forgeOpen', 'forgePrs', 'forgeReleases', 'forgeRepos', 'forgeResolve', 'forgeStatus', 'fsList', 'fsRead', 'fsSearch', 'getMaterialTier', 'getState', 'getWizard', 'inject', 'installCli', 'interrupt', 'modelSet', 'onEventBatches', 'onForgeLoginOutput', 'onHostState', 'onInstallProgress', 'onMaterialChange', 'onMenuAction', 'onStreamChunks', 'onUpdateState', 'onWindowActive', 'pickDirectory', 'pickFiles', 'providerKeyPage', 'providerProbe', 'providerSave', 'providers', 'remoteWebAutostart', 'remoteWebStart', 'remoteWebStatus', 'remoteWebStop', 'runtimeInfo', 'sendTask', 'sessionOp', 'sessionPreview', 'sessionRename', 'sessions', 'setReduceTransparency', 'setRuntime', 'stopHost', 'wizardComplete', 'workspaces', 'workspaceAdd', 'workspaceUse'];
+      const allow = ['applyUpdate', 'approve', 'approvalGet', 'approvalSet', 'browseRuntime', 'checkUpdate', 'chromeTheme', 'cognitive', 'detectRuntime', 'diff', 'exportSession', 'forgeAction', 'forgeIssues', 'forgeLogin', 'forgeOpen', 'forgePrs', 'forgeReleases', 'forgeRepos', 'forgeResolve', 'forgeStatus', 'fsList', 'fsRead', 'fsSearch', 'getMaterialTier', 'getState', 'getWizard', 'inject', 'installCli', 'interrupt', 'modelSet', 'onEventBatches', 'onForgeLoginOutput', 'onHostState', 'onInstallProgress', 'onMaterialChange', 'onMenuAction', 'onStreamChunks', 'onUpdateState', 'onWindowActive', 'pickDirectory', 'pickFiles', 'providerKeyPage', 'providerProbe', 'providerSave', 'providers', 'remoteWebAutostart', 'remoteWebStart', 'remoteWebStatus', 'remoteWebStop', 'revealUpdate', 'runtimeInfo', 'sendTask', 'sessionOp', 'sessionPreview', 'sessionRename', 'sessions', 'setReduceTransparency', 'setRuntime', 'stopHost', 'wizardComplete', 'workspaces', 'workspaceAdd', 'workspaceDelete', 'workspaceUse'];
       const got = r === '' ? [] : r.split(',');
       const unexpected = got.filter((k) => !allow.includes(k));
       return [unexpected.length === 0, `keys=${r}`];

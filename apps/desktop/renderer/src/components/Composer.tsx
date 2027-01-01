@@ -4,6 +4,7 @@
  * 卡片下缘 footnote、附件 chip / 图片缩略图、拖放覆盖层。纯渲染:数据与动作全部来自 App。
  * 运行中不设「停止」钮(停止在工具栏):此时发送钮 =「注入运行中任务」,与既有交互一致。
  * 没有可用的对话模型时,footnote 换成一行提示 +「去配置」(发送被拦住不发请求)。
+ * 没有会话(空状态)时输入框照常可用:打字后发送 = 先新建会话、再把这一条发出去(App 的 send);只有「+」附件钮是禁用的。
  */
 import { useCallback, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import type { Strings } from '../i18n.ts';
@@ -96,7 +97,7 @@ export function Composer(p: ComposerProps): ReactElement {
   const pick = (f: AttFile): void => { p.picker.pick(f); taRef.current?.focus(); };
   const hint = busy ? C.hintBusy : (p.enterSends ? C.hintEnterSend : C.hintCtrlEnter);
   const actLabel = busy ? C.inject : C.send;
-  const canSend = p.draft.trim() !== '' && p.activeSession !== '';
+  const canSend = p.draft.trim() !== '';
 
   return (
     <footer
@@ -151,14 +152,7 @@ export function Composer(p: ComposerProps): ReactElement {
           <textarea
             ref={taRef}
             value={p.draft}
-            placeholder={p.activeSession === ''
-              ? C.phNoSession
-              : busy
-                ? C.phBusy
-                : p.enterSends
-                  ? C.phEnterSend
-                  : C.phCtrlEnter}
-            disabled={p.activeSession === ''}
+            placeholder={busy ? C.phBusy : C.ph}
             onChange={(e) => p.setDraft(e.target.value)}
             onPaste={onPaste}
             onKeyDown={onKeyDown}

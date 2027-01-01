@@ -5,12 +5,15 @@
  *   demo-down-…   → network
  *   其余密钥     → 地址是本机(127.0.0.1 / localhost / [::1])就走真实的 probeModels(验收能打到本地替身服务器),别的一律 network
  * 与 probeModels 同一个调用形状,主进程按模式二选一。
+ * KEY5:魔搭、硅基流动两家的列表里各有一个免费模型(预设表 freeModels 里的 id),而且排在收费的后面 —— 默认选的是不是免费的,界面上一看便知。
  */
 import { DEMO_KEY_MARKERS, PROVIDER_PRESETS, isLoopbackHost, type PresetId, type ProbeFn, type ProbeResult } from '@hmh-desktop/contracts';
 import { probeModels, type FetchLike } from './provider-probe.ts';
 
 const FAKE_MODELS: Readonly<Record<PresetId, readonly string[]>> = {
   zhipu: ['demo-glm-1', 'demo-glm-2', 'demo-embedding'],
+  modelscope: ['Qwen/Qwen3.5-397B-A17B', 'Qwen/Qwen3.8-27B', 'demo-embedding'],
+  siliconflow: ['demo-sf-1', 'THUDM/GLM-Z1-9B-0414', 'demo-embedding'],
   'zhipu-coding': ['demo-glm-1', 'demo-glm-2', 'demo-embedding'],
   deepseek: ['demo-deepseek-1', 'demo-deepseek-2', 'demo-embedding'],
   kimi: ['demo-kimi-1', 'demo-moonshot-1', 'demo-embedding'],

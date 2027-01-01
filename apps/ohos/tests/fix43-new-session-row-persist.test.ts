@@ -25,6 +25,7 @@ const ets = (p: string) => readFileSync(join(here, '..', 'entry', 'src', 'main',
 const sidebar = ets('pages/Sidebar.ets')
 const model = ets('model/SessionList.ets')
 const index = ets('pages/Index.ets')
+const store = ets('model/AppStore.ets')
 
 /** onActiveChanged 方法体: 从签名到下一个方法/字段的文档注释之前的那个 "  }" */
 const onActiveChanged = sidebar.match(/\n  private onActiveChanged\(\): void \{\n([\s\S]*?)\n  \}\n/)
@@ -70,8 +71,12 @@ test('LOC-3I ④: import 齐全(不是拼错的名字 / 不是未导入的符号
   assert.equal((sidebar.match(/withNewSessionRow/g) || []).length, 2, 'exactly import + one call site in Sidebar')
   assert.match(sidebar, /private currentWsPath\(\): string \{/, 'currentWsPath() exists (cwd = current workspace path, Windows newSession L540)')
   assert.match(sidebar, /this\.L\('side\.newTitle'\)/, "side.newTitle label used")
-  // 所有 'web-' id 都出自 Index.newSessionLayer → activeId 的 @Watch 是新建会话的必经入口
-  assert.match(index, /private newSessionLayer\(\): void \{\n\s*const id = newLocalSessionId\(Date\.now\(\)\)\n\s*this\.activeId = id/, 'Index.newSessionLayer sets activeId to a fresh web- id')
+  // 所有 'web-' id 都经 Index.activeId(「新建会话」钮直接赋值; POL1d 起空状态下发送 = store.openLocalSession 发信号 → onSessionOpened)
+  //   → activeId 的 @Watch 仍是新建会话的必经入口
+  // POL1d(2027-01-01): the id is made in store.openLocalSession - shared with "send from the empty state", so the session the
+  // text goes into and the one the UI selects are the same; Index adopts what it returns
+  assert.match(index, /private newSessionLayer\(\): void \{\n\s*(?:\/\/[^\n]*\n\s*)*this\.activeId = this\.store\.openLocalSession\(\)/, 'Index.newSessionLayer sets activeId to the id openLocalSession returns')
+  assert.match(store, /openLocalSession\(\): string \{\n\s*const id = newLocalSessionId\(Date\.now\(\)\)\n\s*this\.startSse\(id\)/, 'store.openLocalSession makes a fresh web- id and opens its stream')
   assert.match(sidebar, /@Link @Watch\('onActiveChanged'\) activeId: string/, '@Watch is attached to activeId')
 });
 

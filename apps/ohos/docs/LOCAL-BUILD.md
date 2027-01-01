@@ -38,7 +38,7 @@ hdc -t <设备地址> file send ws.tar.gz /data/local/tmp/ws.tar.gz
 hdc -t <设备地址> shell "mkdir -p /data/local/home/build/hmh-desktop && tar -xzf /data/local/tmp/ws.tar.gz -C /data/local/home/build/hmh-desktop"
 ```
 
-虚拟机里工作区是 `/data/local/home/build/hmh-desktop`,里面应有 `apps/ohos/AppScope/app.json5`(versionName 0.2.18)、`apps/ohos/entry`、`apps/ohos/build-profile.json5`。
+虚拟机里工作区是 `/data/local/home/build/hmh-desktop`,里面应有 `apps/ohos/AppScope/app.json5`(versionName 0.2.17)、`apps/ohos/entry`、`apps/ohos/build-profile.json5`。
 
 ## 3. 构建 + 签名 + 安装 + 启动
 
@@ -62,7 +62,7 @@ sh apps/ohos/scripts/vm-build.sh --launch        # 只启动
 
 ```sh
 bm dump -n com.hmh.desktop.ohos | grep -o '"versionName": "[^"]*"\|"apiTargetVersion": [0-9]*' | sort -u
-#   "apiTargetVersion": 23   "versionName": "0.2.18"
+#   "apiTargetVersion": 23   "versionName": "0.2.17"
 aa start -a EntryAbility -b com.hmh.desktop.ohos
 uitest dumpLayout -p /data/local/tmp/lay.json     # 导出界面结构核对文字(含「host 状态 / 已连接」)
 snapshot_display -f /data/local/tmp/x.jpeg        # 截图

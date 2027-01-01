@@ -26,6 +26,7 @@ import { t, pickLocale, Locale } from '../model/I18n'
 import { hilog } from '@kit.PerformanceAnalysisKit'
 import { notificationManager } from '@kit.NotificationKit'
 import { normTheme } from './SettingsBiz'
+import { newLocalSessionId } from './SessionList'
 
 export interface StoreListener {
   onChatState: (st: ChatState) => void
@@ -399,6 +400,26 @@ export class AppStore {
         this.adoptServerState(st)
       }
     }
+  }
+
+  /** 新建会话(Windows App.tsx newSession 的本地那一半, 同步):id = 本地占位 'web-<now36>';开它的流(新的空会话状态);发 openSession
+   *  信号(Index 收到后把它设为当前会话、收起窄窗抽屉)。返回这个 id。「新建会话」钮 / Ctrl+N 与「空状态下直接发送」(POL1d)都走这里 ——
+   *  同一个 id、同一份会话状态(两处各造各的 id 会错开: 发出去的会话与界面上选中的不是同一个)。 */
+  openLocalSession(): string {
+    const id = newLocalSessionId(Date.now())
+    this.startSse(id)
+    AppStorage.setOrCreate('openSessionReq', id)
+    AppStorage.setOrCreate('openSessionRev', (AppStorage.get<number>('openSessionRev') ?? 0) + 1)
+    return id
+  }
+
+  /** 重连全局事件流时接着当前打开的会话(Windows 的向导 / 内核设置保存后都不动当前会话):有活动会话 → 用它的 id 重开
+   *  (空流广播后回放历史),侧栏选中与主区保持一致;没有 → 空流。此前向导两处与设置页 reconnectNow 都写死 startSse(''),
+   *  一重连主区就变成空会话、侧栏却还高亮着原会话(2027-01-01 真机:设置 → 重新配置 → 开始使用 之后)。启动引导(Bootstrap)
+   *  那时没有活动会话,仍直接 startSse('')。 */
+  resumeActive(): void {
+    const id = AppStorage.get<string>('activeSessionId') ?? ''
+    this.startSse(id)
   }
 
   /** SSE 璁㈤槄(骞傜瓑:鍏堝叧鏃у啀寮€鏂? */

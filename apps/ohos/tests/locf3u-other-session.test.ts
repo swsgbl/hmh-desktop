@@ -313,20 +313,32 @@ test('LOC-F3u Toast.ets: 读提示条时把 actionArg 读回来', () => {
 });
 
 // ---------- pages/Index.ets: 两个动作键的处理真跑 ----------
-const indexJs = ts.transpileModule(`class I {\n${method(index, 'onToastAction', 'Index.ets')}\n${method(index, 'onToastOpenSession', 'Index.ets')}\n}`, TS).outputText;
-const mkIndex = (s: Storage): any => new Function('AppStorage', `${indexJs}\nreturn I;`)(s);
+// OUPD1(2026-12-31)起检查更新不再用带动作的提示条(有新版 = 弹「复制安装命令」的对话框), Index.ets 里没有 onToastAction 了;
+// 「打开发布页」挪成对话框上的一个钮(onUpdOpenRelease)。WinEnv / releasePageUrl 是模块里的, 转译出来的类里要用就当参数喂进去
+const indexJs = ts.transpileModule(`class I {\n${method(index, 'onUpdOpenRelease', 'Index.ets')}\n${method(index, 'onToastOpenSession', 'Index.ets')}\n}`, TS).outputText;
+const mkIndex = (s: Storage, winEnv: unknown = { ctx: null }, releasePage: (repo: string) => string = () => ''): any =>
+  new Function('AppStorage', 'WinEnv', 'releasePageUrl', `${indexJs}\nreturn I;`)(s, winEnv, releasePage);
 
-test('LOC-F3u Index.onToastAction(): 检查更新提示条的「打开发布页」钮 → 打开发布页(改前没有人监听这个键)', () => {
+test('LOC-F3u Index.onUpdOpenRelease(): 更新对话框的「打开发布页」钮 → 系统浏览器打开这次命中的发布源的发布页, 对话框关掉;拿不到上下文就只关对话框', async () => {
   const s = mkStorage();
   const self = new (mkIndex(s))();
-  let opened = 0;
-  self.openReleasePage = (): void => { opened += 1; };
-  self.toastAction = '';
-  self.onToastAction();
-  assert.equal(opened, 0, '键还是空的(没人点)就不开');
-  self.toastAction = 'toast-action';
-  self.onToastAction();
-  assert.equal(opened, 1);
+  self.updRepo = 'github';
+  self.updOpen = true;
+  self.onUpdOpenRelease();
+  assert.equal(self.updOpen, false, '没有上下文(拿不到系统浏览器)就什么都不开, 对话框照样关');
+  const links: string[] = [];
+  const self2 = new (mkIndex(s, { ctx: { openLink: (u: string): Promise<void> => { links.push(u); return Promise.resolve(); } } }, (repo: string): string => 'PAGE:' + repo))();
+  self2.updRepo = 'atomgit';
+  self2.updOpen = true;
+  self2.onUpdOpenRelease();
+  assert.deepEqual(links, ['PAGE:atomgit'], '地址按发布源取(releasePageUrl(updRepo))');
+  assert.equal(self2.updOpen, false);
+  // 打开发布页失败(没有浏览器 / 被拒): 只记一行警告, 不抛
+  const self3 = new (mkIndex(s, { ctx: { openLink: (): Promise<void> => Promise.reject(new Error('no browser')) } }, (repo: string): string => 'PAGE:' + repo))();
+  self3.updRepo = 'github';
+  self3.onUpdOpenRelease();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(self3.updOpen, false);
 });
 
 test('LOC-F3u Index.onToastOpenSession(): 审批提示条点「查看」→ 切到那个会话(与侧栏点行同一条路), 窄窗抽屉收起, 键清空', () => {
@@ -365,12 +377,12 @@ test('LOC-F3u Index.onToastOpenSession(): 键是空的(不是点钮写进来的)
   assert.equal(self.drawerOpen, false, '宽窗本来就没开抽屉');
 });
 
-test('LOC-F3u Index.ets: 两个动作键各挂了监听;onTbReq 里那条死分支没了;检查更新那条仍写 toastAction', () => {
-  assert.equal(hits(index, /@StorageProp\('toastAction'\) @Watch\('onToastAction'\) toastAction: string = ''/), 1);
+test('LOC-F3u Index.ets: 审批那条的动作键挂着监听;onTbReq 里那条死分支没了;OUPD1 起检查更新不再有带动作的提示条(没有 toastAction 这个键, 也没有带动作的 toast())', () => {
+  assert.equal(hits(index, /@StorageProp\('toastAction'\) @Watch\('onToastAction'\) toastAction: string = ''/), 0, 'OUPD1(2026-12-31): 有新版 = 弹对话框, 这个键连同监听一起删了');
   assert.equal(hits(index, /@StorageProp\('toastOpenSession'\) @Watch\('onToastOpenSession'\) toastOpenSession: string = ''/), 1);
   assert.equal(index.includes("if (k === 'toastAction')"), false, 'onTbReq 读的是 tbReq, 永远等不到 toastAction');
-  assert.equal(hits(index, /this\.L\('tb\.updateOpenBtn'\), 'toastAction'\)/), 1, '检查更新提示条的动作键');
-  assert.equal(hits(index, /toast\(text, 'info', 4000, action, actionReq\)/), 1, '带动作的提示条仍走 toast()');
+  assert.equal(hits(index, /this\.L\('tb\.updateOpenBtn'\), 'toastAction'\)/), 0, '检查更新提示条没了');
+  assert.equal(hits(index, /toast\(text, 'info', 4000, action, actionReq\)/), 0, 'Index.ets 里不再有带动作的提示条(Toast.ets 那一层照旧支持)');
 });
 
 test('LOC-F3u 词条与 Windows 逐字相同(App.tsx L477-478 / L1055-1056)', () => {

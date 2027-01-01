@@ -141,6 +141,8 @@ export interface UpdateStateDto {
   downloaded: boolean;
   error: string;
   channel: string;
+  /** 安装程序没启动起来的原因(spawn 的 code;没有这种失败时是空的或缺省)。有它 = 这次的失败是「没启动起来」,不是「检查失败」。 */
+  launchError?: string;
   progress: { received: number; total: number; speedBps: number } | null;
 }
 
@@ -207,7 +209,10 @@ export interface HmhBridge {
   providerKeyPage(id: string): Promise<{ ok: boolean } | { ok: false; error: string; code: string }>;
   workspaces(): Promise<{ current: string; items: WorkspaceDto[] } | { error: string; code: string }>;
   workspaceUse(id: string): Promise<{ ok: boolean } | { error: string; code: string }>;
-  workspaceAdd(name: string, path: string): Promise<{ ok: boolean } | { error: string; code: string }>;
+  /** 答复里带着添加后的列表:{ ok, current, items }。 */
+  workspaceAdd(name: string, path: string): Promise<{ ok: boolean; current?: string; items?: WorkspaceDto[] } | { error: string; code: string }>;
+  /** 从列表移除工作区(POL3;只动列表)。答复里带着移除后的列表:{ ok, current, items }。 */
+  workspaceDelete(id: string): Promise<{ ok: boolean; current?: string; items?: WorkspaceDto[] } | { error: string; code: string }>;
   sessionOp(id: string, op: 'archive' | 'delete'): Promise<{ ok: boolean } | { error: string; code: string }>;
   /** 会话重命名:runtime POST /api/sessions/:id/rename {title}(标题落在 workspaces.json,审计文件不变)。 */
   sessionRename(id: string, title: string): Promise<{ ok: boolean; title: string } | { error: string; code: string }>;
@@ -219,6 +224,8 @@ export interface HmhBridge {
   stopHost(): Promise<{ ok: boolean }>;
   checkUpdate(): Promise<UpdateStateDto | { error: string; code: string }>;
   applyUpdate(): Promise<{ ok: boolean } | { error: string; code: string }>;
+  /** 「打开安装包所在位置」(UPD1):在资源管理器里选中已下载的安装包;没下载时回 { error, code }。 */
+  revealUpdate(): Promise<{ ok: boolean } | { error: string; code: string }>;
   onUpdateState(cb: (st: UpdateStateDto) => void): () => void;
   forgeStatus(): Promise<ForgeStatusDto | { error: string; code: string }>;
   forgeLogin(host: ForgeHost): Promise<ForgeOk<{ url: string }> | { error: string; code: string }>;

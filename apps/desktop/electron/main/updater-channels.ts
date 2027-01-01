@@ -67,22 +67,38 @@ export function orderedDownloadMirrors(assetUrl: string, channel: unknown): read
   return prefixes.map((p) => (p === '' ? assetUrl : `${p}${assetUrl}`));
 }
 
-/** 语义版本比较('v' 前缀可选,按 . 分段数值比;不足三段补 0)。 */
+/** 版本比较:只比数值段 —— 去掉开头的 'v'、在第一个 '-' 处截掉后缀('-hap' / '-rc1')、
+ *  按 '.' 切开,每段取开头的整数(取不到数字当 0),不足三段补 0,只比前三段。
+ *  a > b → 1,a < b → -1,相同 → 0;同号的带后缀 tag 与干净 tag 算相同,
+ *  没有版本号的 tag('nightly')按 0.0.0 算。 */
 export function cmpVersion(a: string, b: string): number {
-  const pa = a.replace(/^v/, '').split('.').map(Number);
-  const pb = b.replace(/^v/, '').split('.').map(Number);
+  const pa = numericParts(a);
+  const pb = numericParts(b);
   for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) < (pb[i] ?? 0) ? -1 : 1;
+    const x = pa[i] ?? 0;
+    const y = pb[i] ?? 0;
+    if (x !== y) return x < y ? -1 : 1;
   }
   return 0;
 }
 
+function numericParts(v: string): number[] {
+  const [core = ''] = v.replace(/^v/, '').split('-');
+  const segs = core.split('.');
+  return [0, 1, 2].map((i) => {
+    const n = parseInt(segs[i] ?? '', 10);
+    return Number.isNaN(n) ? 0 : n;
+  });
+}
+
 /** 响应归一:GitHub /releases/latest 返回对象,atomgit /releases 返回数组。
  *  atomgit 列表按 created_at 排序、首个元素不保证是最新 tag(实测 v0.2.8 建
- *  得比 v0.2.9 晚而排第一)→ 客户端按语义版本挑 tag 最大的 release。tag 缺失/
- *  形状不对返回 null(按本通道失败回退下一通道)。 */
+ *  得比 v0.2.9 晚而排第一)→ 客户端按版本挑 tag 最大的 release。只要有一个 release
+ *  带 Windows 安装包,就只在带安装包的 release 里挑(将来只发 HAP 的高位版本挡不住
+ *  带 exe 的那一版);一个都没有时照旧挑 tag 最大者(GitHub /releases/latest 的
+ *  单个对象没有安装包也原样返回)。tag 缺失/形状不对返回 null(按本通道失败回退下一通道)。 */
 export function normalizeRelease(json: unknown): LatestRelease | null {
-  let best: LatestRelease | null = null;
+  const releases: Array<LatestRelease & { assets: ReleaseAsset[] }> = [];
   for (const rel of Array.isArray(json) ? json : [json]) {
     if (typeof rel !== 'object' || rel === null) continue;
     const r = rel as { tag_name?: unknown; body?: unknown; assets?: unknown };
@@ -95,7 +111,12 @@ export function normalizeRelease(json: unknown): LatestRelease | null {
             : [];
         })
       : [];
-    const cur: LatestRelease = { tag_name: r.tag_name, body: typeof r.body === 'string' ? r.body : '', assets };
+    releases.push({ tag_name: r.tag_name, body: typeof r.body === 'string' ? r.body : '', assets });
+  }
+  const withInstaller = releases.filter((r) => pickInstallerAsset(r.assets) !== null);
+  const pool = withInstaller.length > 0 ? withInstaller : releases;
+  let best: LatestRelease | null = null;
+  for (const cur of pool) {
     if (best === null || cmpVersion(cur.tag_name, best.tag_name) > 0) best = cur;
   }
   return best;

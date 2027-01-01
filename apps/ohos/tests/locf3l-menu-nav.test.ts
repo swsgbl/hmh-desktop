@@ -32,7 +32,8 @@ const tree = (dir: string): string => readdirSync(dir, { withFileTypes: true }).
 const ALL = tree(etsRoot)
 
 test('LOC-F3l AppMenu 容器:认键盘的菜单容器可获焦、以 focusId 为 id、处理按键、记焦点', () => {
-  const tail = ME.slice(ME.lastIndexOf('    .width(this.menuW)\n'))
+  // POL3 起容器按 widthNow() 定宽(带「移除」叉的工作区菜单随内容加宽); 这里要的是最外层容器那一段
+  const tail = ME.slice(ME.lastIndexOf('    .width(this.widthNow())\n'))
   once(tail, '.id(this.focusId)', '容器 id')
   once(tail, ".focusable(this.focusId !== '')", '容器可获焦(focusId 为空 = 不认键盘)')
   once(tail, '.onKeyEvent((e: KeyEvent): boolean => { return this.onMenuKey(e) })', '容器处理按键')

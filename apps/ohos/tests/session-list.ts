@@ -146,19 +146,35 @@ export interface WsMenuEntry {
   icon: string;
   checked: boolean;
   meta: string;
+  /** POL3: 行尾「移除」叉的无障碍文字(空 = 这一行没有叉) */
+  removeAria: string;
+  /** POL3: 叉照画但禁用(当前工作区) */
+  removeOff: boolean;
 }
 
 export interface WsInfoT { id: string; name: string; path: string }
 
-export function wsMenuEntries(items: WsInfoT[], current: string, pickLabel: string, addLabel: string): WsMenuEntry[] {
+/** removeTpl / offTpl 两个都空 = 这个菜单不放「移除」叉(POL3 之前的模样) */
+export function wsMenuEntries(items: WsInfoT[], current: string, pickLabel: string, addLabel: string, removeTpl = '', removeOffTpl = ''): WsMenuEntry[] {
   const list: WsMenuEntry[] = [];
-  list.push({ kind: 'label', id: 'head', label: pickLabel, icon: '', checked: false, meta: '' });
+  list.push({ kind: 'label', id: 'head', label: pickLabel, icon: '', checked: false, meta: '', removeAria: '', removeOff: false });
   const arr = Array.isArray(items) ? items : [];
   for (const w of arr) {
     const cur = w.id === current;
-    list.push({ kind: 'item', id: 'ws:' + w.id, label: w.name, icon: cur ? 'folder-open' : 'folder', checked: cur, meta: w.path });
+    list.push({
+      kind: 'item', id: 'ws:' + w.id, label: w.name, icon: cur ? 'folder-open' : 'folder', checked: cur, meta: w.path,
+      removeAria: removeTpl === '' ? '' : (cur ? removeOffTpl : removeTpl.replace('{n}', w.name)), removeOff: removeTpl !== '' && cur,
+    });
   }
-  list.push({ kind: 'separator', id: 'sep', label: '', icon: '', checked: false, meta: '' });
-  list.push({ kind: 'item', id: 'add', label: addLabel, icon: 'plus', checked: false, meta: '' });
+  list.push({ kind: 'separator', id: 'sep', label: '', icon: '', checked: false, meta: '', removeAria: '', removeOff: false });
+  list.push({ kind: 'item', id: 'add', label: addLabel, icon: 'plus', checked: false, meta: '', removeAria: '', removeOff: false });
   return list;
+}
+
+/** POL3: 内核拒删工作区的两条原文 → 词条键; 别的错误返回空串 */
+export function wsRemoveErrorKey(msg: string): string {
+  const m = msg.toLowerCase();
+  if (m.indexOf('active workspace') >= 0) return 'dock.wsRemoveActive';
+  if (m.indexOf('at least one workspace') >= 0) return 'dock.wsRemoveLast';
+  return '';
 }

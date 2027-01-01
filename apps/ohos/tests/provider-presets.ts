@@ -9,7 +9,7 @@
  * 与 tests/provider-presets.ts 一字不差(绑定测试盯着)。表里的地址与依据由监督者核实(2026-12-13), 不要凭印象改。
  */
 
-export type PresetId = 'zhipu' | 'zhipu-coding' | 'deepseek' | 'kimi' | 'qwen' | 'doubao' | 'openai' | 'openrouter'
+export type PresetId = 'zhipu' | 'modelscope' | 'siliconflow' | 'zhipu-coding' | 'deepseek' | 'kimi' | 'qwen' | 'doubao' | 'openai' | 'openrouter'
 /** 「自定义」不是预设:接口地址由用户填。 */
 export type ProviderId = PresetId | 'custom'
 
@@ -17,6 +17,14 @@ export type ProviderId = PresetId | 'custom'
 export interface KeyShape {
   readonly pattern: RegExp
   readonly broad: boolean
+}
+
+/** 这一家的「免费」说法(OKEY5):卡片上的一句话 + 免费模型的 id。 */
+export interface FreeInfo {
+  readonly freeNoteZh: string     /** 卡片上的一句话 */
+  readonly freeNoteEn: string
+  /** 免费模型的 id;以「:」开头的条目 = 「id 以它结尾」的规则(OpenRouter 的 :free)。同时是挑默认模型的偏好顺序 */
+  readonly freeModels: string[]
 }
 
 export interface ProviderPreset {
@@ -34,6 +42,8 @@ export interface ProviderPreset {
   readonly family: string[]
   /** 拉不到模型列表时才用的兜底模型;空 = 让用户手填。 */
   readonly fallbackModels: string[]
+  /** 这一家的「免费」说法;null = 这家没有免费的说法。 */
+  readonly free: FreeInfo | null
 }
 
 function shape(pattern: RegExp, broad: boolean): KeyShape {
@@ -41,8 +51,11 @@ function shape(pattern: RegExp, broad: boolean): KeyShape {
 }
 
 function preset(id: PresetId, name: string, labelZh: string, labelEn: string, baseUrl: string, keyPage: string, keyShape: KeyShape | null,
-  family: string[], fallbackModels: string[]): ProviderPreset {
-  return { id: id, name: name, labelZh: labelZh, labelEn: labelEn, baseUrl: baseUrl, keyPage: keyPage, keyShape: keyShape, family: family, fallbackModels: fallbackModels }
+  family: string[], fallbackModels: string[], free: FreeInfo | null): ProviderPreset {
+  return {
+    id: id, name: name, labelZh: labelZh, labelEn: labelEn, baseUrl: baseUrl, keyPage: keyPage, keyShape: keyShape,
+    family: family, fallbackModels: fallbackModels, free: free
+  }
 }
 
 /** 界面上 chips 的顺序(「自定义」排在最后, 不是预设)。 */
@@ -52,30 +65,40 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   // 写进内核的名称用 Zhipu-GLM / Zhipu-GLM-Coding(KEY3,与 Windows 同一处一起改):内核只收字母、数字、下划线、连字符,
   // 带空格的「Zhipu GLM」存不进去(invalid provider name);给人看的仍是 labelZh / labelEn。
   preset('zhipu', 'Zhipu-GLM', '智谱 GLM', 'Zhipu GLM', 'https://open.bigmodel.cn/api/paas/v4', 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
-    shape(/^[0-9a-f]{32}\.[A-Za-z0-9]{16}$/, false), ['glm'], ['glm-5.4']),
+    shape(/^[0-9a-f]{32}\.[A-Za-z0-9]{16}$/, false), ['glm'], ['glm-4.7-flash'],
+    { freeNoteZh: 'GLM-4.7-Flash 等模型长期免费', freeNoteEn: 'GLM-4.7-Flash and other models are free', freeModels: ['glm-4.7-flash', 'glm-4.5-flash'] }),
+  // 魔搭:GET /v1/models 不带密钥 200;密钥页 200;核实 2026-12-31。
+  preset('modelscope', 'ModelScope', '魔搭', 'ModelScope', 'https://api-inference.modelscope.cn/v1', 'https://www.modelscope.cn/my/myaccesstoken', null,
+    ['glm', 'qwen', 'deepseek', 'kimi', 'minimax'], ['ZhipuAI/GLM-4.7-Flash'],
+    { freeNoteZh: '上百个模型免费调用,有每日额度', freeNoteEn: 'Over a hundred models, free within a daily quota', freeModels: ['ZhipuAI/GLM-5.2', 'Qwen/Qwen3.8-27B', 'ZhipuAI/GLM-4.7-Flash', 'deepseek-ai/DeepSeek-V4.1-Flash-1214'] }),
+  // 硅基流动:官方价格页标为免费的是 THUDM/GLM-Z1-9B-0414、tencent/Hunyuan-MT-7B;核实 2026-12-31。
+  preset('siliconflow', 'SiliconFlow', '硅基流动', 'SiliconFlow', 'https://api.siliconflow.cn/v1', 'https://cloud.siliconflow.cn/account/ak', null,
+    [], ['THUDM/GLM-Z1-9B-0414'],
+    { freeNoteZh: '部分小模型免费', freeNoteEn: 'Some small models are free', freeModels: ['THUDM/GLM-Z1-9B-0414', 'tencent/Hunyuan-MT-7B'] }),
   // 编程套餐密钥在 bigmodel.cn/coding-plan/personal/overview, 地址 /api/coding/paas/v4。官方文档
   // docs.bigmodel.cn/cn/coding-plan/notice/api-key-management:个人套餐 / 团队套餐 / 标准 API 的密钥互不通用。核实 2026-12-13。
   preset('zhipu-coding', 'Zhipu-GLM-Coding', '智谱 GLM 编程套餐', 'Zhipu GLM Coding Plan', 'https://open.bigmodel.cn/api/coding/paas/v4',
-    'https://bigmodel.cn/coding-plan/personal/overview', shape(/^[0-9a-f]{32}\.[A-Za-z0-9]{16}$/, false), ['glm'], ['glm-5.4']),
+    'https://bigmodel.cn/coding-plan/personal/overview', shape(/^[0-9a-f]{32}\.[A-Za-z0-9]{16}$/, false), ['glm'], ['glm-5.4'], null),
   // 官方「List Models」GET /models, 示例响应里的模型是 deepseek-flash、deepseek-v4-pro。核实 2026-12-13。
   preset('deepseek', 'DeepSeek', 'DeepSeek', 'DeepSeek', 'https://api.deepseek.com/v1', 'https://platform.deepseek.com/api_keys',
-    shape(/^sk-[0-9a-f]{32}$/, false), ['deepseek'], ['deepseek-v4-pro', 'deepseek-flash']),
+    shape(/^sk-[0-9a-f]{32}$/, false), ['deepseek'], ['deepseek-v4-pro', 'deepseek-flash'], null),
   // platform.moonshot.cn/console/api-keys 会跳到 platform.kimi.com/console/api-keys;/v1/models 存在。核实 2026-12-13。
   preset('kimi', 'Kimi', 'Kimi', 'Kimi', 'https://api.moonshot.cn/v1', 'https://platform.moonshot.cn/console/api-keys',
-    shape(/^sk-[A-Za-z0-9]{20,}$/, true), ['kimi', 'moonshot'], []),
+    shape(/^sk-[A-Za-z0-9]{20,}$/, true), ['kimi', 'moonshot'], [], null),
   // 阿里云百炼:/compatible-mode/v1/models 存在;密钥页是大模型服务平台百炼控制台。核实 2026-12-13。
   preset('qwen', 'Qwen', '通义千问', 'Qwen', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'https://bailian.console.aliyun.com/?apiKey=1',
-    shape(/^sk-[0-9a-f]{32}$/, false), ['qwen', 'qwq'], []),
+    shape(/^sk-[0-9a-f]{32}$/, false), ['qwen', 'qwq'], [],
+    { freeNoteZh: '新用户每个模型有免费额度', freeNoteEn: 'New accounts get free quota per model', freeModels: [] }),
   // 火山方舟:密钥页 www.volcengine.com/console/ark/region:ark+cn-beijing/apiKey(网传的 experience/ark?apikey=1 是体验页);/api/v3/models 存在。
   // 方舟密钥是 UUID 形状, 与别家分不开 → 不设形状。核实 2026-12-13。
   preset('doubao', 'Doubao', '豆包', 'Doubao', 'https://ark.cn-beijing.volces.com/api/v3', 'https://www.volcengine.com/console/ark/region:ark+cn-beijing/apiKey',
-    null, ['doubao', 'seed'], []),
+    null, ['doubao', 'seed'], [], null),
   // /v1/models 与 platform.openai.com/api-keys 出自公开文档;监督者这台机器的网络直连不到, 没有从本机验证过。登记 2026-12-13。
   preset('openai', 'OpenAI', 'OpenAI', 'OpenAI', 'https://api.openai.com/v1', 'https://platform.openai.com/api-keys',
-    shape(/^sk-(proj-)?[A-Za-z0-9_-]{20,}$/, true), ['gpt', 'o1', 'o3', 'o4', 'codex'], []),
+    shape(/^sk-(proj-)?[A-Za-z0-9_-]{20,}$/, true), ['gpt', 'o1', 'o3', 'o4', 'codex'], [], null),
   // /api/v1/models 不带密钥也返回 200 + data[].id;openrouter.ai/keys 存在。列表里各家模型都有 → 不排。核实 2026-12-13。
   preset('openrouter', 'OpenRouter', 'OpenRouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'https://openrouter.ai/keys',
-    shape(/^sk-or-v1-/, false), [], []),
+    shape(/^sk-or-v1-/, false), [], [], { freeNoteZh: '带 :free 后缀的模型免费', freeNoteEn: 'Models with a :free suffix are free', freeModels: [':free'] }),
 ]
 
 /**
@@ -83,7 +106,35 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
  * 智谱两家排最前, 而且编程套餐在标准之前:智谱官方文档写明三类密钥互不通用(套餐密钥只认 /api/coding/paas/v4,
  * 标准密钥只认 /api/paas/v4);历史兼容密钥两个地址都认, 但走标准地址会按量扣费 —— 先取套餐地址才不会把套餐密钥的计费走错。
  */
-export const DETECT_ORDER: PresetId[] = ['zhipu-coding', 'zhipu', 'deepseek', 'openrouter', 'kimi', 'qwen', 'doubao', 'openai']
+export const DETECT_ORDER: PresetId[] = ['zhipu-coding', 'zhipu', 'modelscope', 'siliconflow', 'deepseek', 'openrouter', 'kimi', 'qwen', 'doubao', 'openai']
+
+/** 「免费开始」那张卡片的顺序(固定;OKEY5)。 */
+export const FREE_CARD_ORDER: PresetId[] = ['zhipu', 'modelscope', 'siliconflow', 'openrouter']
+
+/** 「免费开始」的几张卡片:按 FREE_CARD_ORDER 取, 取不到的跳过。 */
+export function freePresets(): ProviderPreset[] {
+  const out: ProviderPreset[] = []
+  for (const id of FREE_CARD_ORDER) {
+    const p = presetOf(id)
+    if (p !== undefined) {
+      out.push(p)
+    }
+  }
+  return out
+}
+
+/** 一条免费规则命不中得上这个模型 id:以「:」开头的规则 = id 以它结尾;否则 = 完全相同。 */
+function matchesFreeRule(rule: string, modelId: string): boolean {
+  return rule.startsWith(':') ? modelId.endsWith(rule) : modelId === rule
+}
+
+/** 这个模型在这一家算免费吗:这家没有免费的说法(preset 没有 / free 为 null)→ false;否则 freeModels 里有一条规则命中就是。 */
+export function isFreeModel(preset: ProviderPreset | undefined, modelId: string): boolean {
+  if (preset === undefined || preset.free === null) {
+    return false
+  }
+  return preset.free.freeModels.some((rule: string): boolean => matchesFreeRule(rule, modelId))
+}
 
 /** 演示密钥的标记(取证机 / 假主机):标记决定替身怎么答, 标记之后的形状决定它是哪一家的。 */
 export const DEMO_KEY_MARKERS: DemoKeyMarkers = { ok: 'demo-ok-', auth: 'demo-auth-', down: 'demo-down-' }
@@ -297,9 +348,21 @@ export function chatModels(ids: string[], family: string[] = []): string[] {
   return chat.filter(isOwn).concat(chat.filter((id) => !isOwn(id)))
 }
 
-/** 默认选哪个:列表的第一个;拿不到列表时用兜底的第一个;都没有 = 空(让用户手填)。 */
-export function pickDefaultModel(models: string[], fallback: string[]): string {
-  return models.length > 0 ? models[0] : fallback.length > 0 ? fallback[0] : ''
+/** 默认选哪个(与 Windows 同一顺序):先按这家免费模型的偏好顺序找第一个在对话列表里的 → 没命中取列表的第一个;
+ *  列表为空用兜底的第一个;都没有 = 空(让用户手填)。 */
+export function pickDefaultModel(models: string[], preset: ProviderPreset | undefined): string {
+  const chat = chatModels(models, preset?.family ?? [])
+  if (preset !== undefined && preset.free !== null) {
+    const hit = preset.free.freeModels.find((rule: string): boolean => chat.some((id: string): boolean => matchesFreeRule(rule, id)))
+    if (hit !== undefined) {
+      return chat.find((id: string): boolean => matchesFreeRule(hit, id)) ?? chat[0]
+    }
+  }
+  if (chat.length > 0) {
+    return chat[0]
+  }
+  const fallback = preset !== undefined ? preset.fallbackModels : []
+  return fallback.length > 0 ? fallback[0] : ''
 }
 
 /** 按密钥形状找候选, 按识别顺序排;认不出 → []。 */
@@ -365,6 +428,8 @@ export interface ProbeRun { readonly key: string; readonly pickedId: ProviderId 
 export interface ProviderSetupState {
   /** null = 还没选服务商。 */
   pickedId: ProviderId | null
+  /** 选服务商的来路:'free' = 点的是免费卡片;null = 其他(只用来展示)。 */
+  pickedVia: 'free' | null
   apiKey: string
   name: string
   /** 名称是用户改过的:不再跟着接口地址自动取主机名。 */
@@ -388,12 +453,15 @@ const checkingStatus = (): ProbeStatus => statusOf('checking', '', '', 0)
 const unrecognizedStatus = (): ProbeStatus => statusOf('unrecognized', '', '', 0)
 
 export function initialState(): ProviderSetupState {
-  return { pickedId: null, apiKey: '', name: '', nameEdited: false, baseUrl: '', model: '', modelEdited: false, models: [], probe: null, status: idleStatus() }
+  return {
+    pickedId: null, pickedVia: null, apiKey: '', name: '', nameEdited: false, baseUrl: '', model: '', modelEdited: false, models: [], probe: null, status: idleStatus()
+  }
 }
 
 /** 改动清单:写了的项才改(undefined / 没写 = 保持原样)。ArkTS 没有对象展开, 用它代替。 */
 export interface ProviderSetupPatch {
   pickedId?: ProviderId | null
+  pickedVia?: 'free' | null
   apiKey?: string
   name?: string
   nameEdited?: boolean
@@ -408,6 +476,7 @@ export interface ProviderSetupPatch {
 export function patchState(s: ProviderSetupState, p: ProviderSetupPatch): ProviderSetupState {
   return {
     pickedId: p.pickedId !== undefined ? p.pickedId : s.pickedId,
+    pickedVia: p.pickedVia !== undefined ? p.pickedVia : s.pickedVia,
     apiKey: p.apiKey !== undefined ? p.apiKey : s.apiKey,
     name: p.name !== undefined ? p.name : s.name,
     nameEdited: p.nameEdited !== undefined ? p.nameEdited : s.nameEdited,
@@ -505,10 +574,9 @@ function finishProbe(s: ProviderSetupState, probe: ProbeRun, results: ProbeResul
   const targetUrl = target !== undefined ? target.baseUrl : ''
   const preset = presetOf(chosen.id)
   const family = preset !== undefined ? preset.family : []
-  const fallback = preset !== undefined ? preset.fallbackModels : []
   if (chosen.result.ok) {
     const models = chatModels(chosen.result.models, family)
-    // 用户已经选过模型(下拉里选的 / 手填的)且它还在新列表里:不替换;否则默认选第一个, 拿不到列表用兜底
+    // 用户已经选过模型(下拉里选的 / 手填的)且它还在新列表里:不替换;否则默认选第一个免费的、没有免费的选第一个, 拿不到列表用兜底
     const keep = rest.modelEdited && models.includes(rest.model)
     const auto = probe.auto && preset !== undefined
     return patchState(rest, {
@@ -517,7 +585,7 @@ function finishProbe(s: ProviderSetupState, probe: ProbeRun, results: ProbeResul
       nameEdited: auto ? false : rest.nameEdited,
       baseUrl: auto && preset !== undefined ? preset.baseUrl : rest.baseUrl,
       models: models,
-      model: keep ? rest.model : pickDefaultModel(models, fallback),
+      model: keep ? rest.model : pickDefaultModel(models, preset),
       modelEdited: keep,
       status: subjectStatus('ok', chosen.id, targetUrl, models.length),
     })
@@ -528,7 +596,7 @@ function finishProbe(s: ProviderSetupState, probe: ProbeRun, results: ProbeResul
   }
   return patchState(rest, {
     models: [],
-    model: rest.modelEdited ? rest.model : pickDefaultModel([], fallback),
+    model: rest.modelEdited ? rest.model : pickDefaultModel([], preset),
     status: chosen.result.reason === 'auth' ? subjectStatus('rejected', chosen.id, targetUrl, 0) : subjectStatus('unreachable', chosen.id, targetUrl, 0),
   })
 }
@@ -537,13 +605,15 @@ function finishProbe(s: ProviderSetupState, probe: ProbeRun, results: ProbeResul
 export interface ProviderSetupEvent {
   readonly type: string
   readonly id?: ProviderId
+  /** pick 用:选服务商的来路('free' = 点的是免费卡片) */
+  readonly via?: 'free' | null
   readonly value?: string
   readonly key?: string
   readonly pickedId?: ProviderId | null
   readonly results?: ProbeResultFor[]
 }
-export function evPick(id: ProviderId): ProviderSetupEvent {
-  return { type: 'pick', id: id }
+export function evPick(id: ProviderId, via: 'free' | null = null): ProviderSetupEvent {
+  return { type: 'pick', id: id, via: via }
 }
 export function evKey(value: string): ProviderSetupEvent {
   return { type: 'key', value: value }
@@ -580,6 +650,7 @@ export function providerSetupReducer(state: ProviderSetupState, event: ProviderS
       const preset = presetOf(id)
       return startProbe(patchState(initialState(), {
         pickedId: id,
+        pickedVia: event.via === 'free' ? 'free' : null,
         apiKey: state.apiKey,
         model: state.modelEdited ? state.model : '',
         modelEdited: state.modelEdited,

@@ -26,8 +26,11 @@ const here = dirname(fileURLToPath(import.meta.url))
 const lf = (file: string): string => readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
 
 /* ================= 1. 表的内容逐项钉死 ================= */
+// OKEY5(2026-12-31):表里多了魔搭 / 硅基流动两家,智谱的兜底改成免费的 glm-4.7-flash;「免费」的字段(free / freeModels)在 provider-free.test.ts 里钉。
 const EXPECTED_ROWS = [
   ['zhipu', 'Zhipu-GLM', 'https://open.bigmodel.cn/api/paas/v4', 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys'],
+  ['modelscope', 'ModelScope', 'https://api-inference.modelscope.cn/v1', 'https://www.modelscope.cn/my/myaccesstoken'],
+  ['siliconflow', 'SiliconFlow', 'https://api.siliconflow.cn/v1', 'https://cloud.siliconflow.cn/account/ak'],
   ['zhipu-coding', 'Zhipu-GLM-Coding', 'https://open.bigmodel.cn/api/coding/paas/v4', 'https://bigmodel.cn/coding-plan/personal/overview'],
   ['deepseek', 'DeepSeek', 'https://api.deepseek.com/v1', 'https://platform.deepseek.com/api_keys'],
   ['kimi', 'Kimi', 'https://api.moonshot.cn/v1', 'https://platform.moonshot.cn/console/api-keys'],
@@ -37,7 +40,9 @@ const EXPECTED_ROWS = [
   ['openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'https://openrouter.ai/keys'],
 ]
 const EXPECTED_LABELS: Array<[string, string, string, string[], string[]]> = [
-  ['zhipu', '智谱 GLM', 'Zhipu GLM', ['glm'], ['glm-5.4']],
+  ['zhipu', '智谱 GLM', 'Zhipu GLM', ['glm'], ['glm-4.7-flash']],
+  ['modelscope', '魔搭', 'ModelScope', ['glm', 'qwen', 'deepseek', 'kimi', 'minimax'], ['ZhipuAI/GLM-4.7-Flash']],
+  ['siliconflow', '硅基流动', 'SiliconFlow', [], ['THUDM/GLM-Z1-9B-0414']],
   ['zhipu-coding', '智谱 GLM 编程套餐', 'Zhipu GLM Coding Plan', ['glm'], ['glm-5.4']],
   ['deepseek', 'DeepSeek', 'DeepSeek', ['deepseek'], ['deepseek-v4-pro', 'deepseek-flash']],
   ['kimi', 'Kimi', 'Kimi', ['kimi', 'moonshot'], []],
@@ -48,6 +53,8 @@ const EXPECTED_LABELS: Array<[string, string, string, string[], string[]]> = [
 ]
 const EXPECTED_SHAPES: Array<[string, string | null]> = [
   ['zhipu', '^[0-9a-f]{32}\\.[A-Za-z0-9]{16}$'],
+  ['modelscope', null],
+  ['siliconflow', null],
   ['zhipu-coding', '^[0-9a-f]{32}\\.[A-Za-z0-9]{16}$'],
   ['deepseek', '^sk-[0-9a-f]{32}$'],
   ['kimi', '^sk-[A-Za-z0-9]{20,}$'],
@@ -57,7 +64,7 @@ const EXPECTED_SHAPES: Array<[string, string | null]> = [
   ['openrouter', '^sk-or-v1-'],
 ]
 
-test('LOC-F3m 预设表: id / name / baseUrl / keyPage 与 chips 的顺序逐项(与 Windows 相同)', () => {
+test('LOC-F3m 预设表: id / name / baseUrl / keyPage 逐项(与 Windows 相同;OKEY5 起免费的四家在卡片里、不在 chips 里)', () => {
   assert.deepEqual(PROVIDER_PRESETS.map((p) => [p.id, p.name, p.baseUrl, p.keyPage]), EXPECTED_ROWS)
 })
 test('LOC-F3m 预设表: 界面名 / 自家模型字样 / 兜底模型', () => {
@@ -66,8 +73,8 @@ test('LOC-F3m 预设表: 界面名 / 自家模型字样 / 兜底模型', () => {
 test('LOC-F3m 预设表: 密钥形状', () => {
   assert.deepEqual(PROVIDER_PRESETS.map((p) => [p.id, p.keyShape === null ? null : p.keyShape.pattern.source]), EXPECTED_SHAPES)
 })
-test('LOC-F3m 识别顺序: 智谱两家排最前, 编程套餐在标准之前(套餐密钥走标准地址会按量扣费)', () => {
-  assert.deepEqual(DETECT_ORDER, ['zhipu-coding', 'zhipu', 'deepseek', 'openrouter', 'kimi', 'qwen', 'doubao', 'openai'])
+test('LOC-F3m 识别顺序: 智谱两家排最前, 编程套餐在标准之前(套餐密钥走标准地址会按量扣费;魔搭 / 硅基流动没有密钥形状, 排在智谱两家之后只为与表序一致)', () => {
+  assert.deepEqual(DETECT_ORDER, ['zhipu-coding', 'zhipu', 'modelscope', 'siliconflow', 'deepseek', 'openrouter', 'kimi', 'qwen', 'doubao', 'openai'])
   assert.equal(DETECT_ORDER.indexOf('zhipu-coding'), 0)
   assert.equal(DETECT_ORDER.indexOf('zhipu'), 1)
 })
@@ -188,8 +195,15 @@ test('LOC-F3m 滤掉非对话模型;「自家字样」的排前面(大小写不�
     ['GPT-4o', 'o3-mini', 'deepseek-chat'])
   assert.deepEqual(chatModels(['z', 'glm-1'], ['glm']), ['glm-1', 'z'])
 })
-test('LOC-F3m 默认选哪个: 列表的第一个;拿不到列表时用兜底的第一个;都没有 = 空', () => {
-  assert.deepEqual([pickDefaultModel(['a', 'b'], ['f']), pickDefaultModel([], ['f', 'g']), pickDefaultModel([], [])], ['a', 'f', ''])
+test('LOC-F3m 默认选哪个(OKEY5 起): 免费的那个优先(这家 freeModels 的规则认得出就选它), 否则列表的第一个;拿不到列表时用兜底的第一个;没有预设 / 都没有 = 空', () => {
+  assert.deepEqual([
+    pickDefaultModel(['a', 'b'], presetOf('kimi')),                                            // 列表里没有免费的 → 第一个
+    pickDefaultModel(['paid-x', 'ZhipuAI/GLM-4.7-Flash', 'paid-y'], presetOf('modelscope')),  // 规则命中 → 免费的那个
+    pickDefaultModel(['a', 'b'], undefined),                                                    // 自定义 / 没选 → 第一个
+    pickDefaultModel([], presetOf('zhipu')),                                                    // 兜底(OKEY5 起是免费的 flash)
+    pickDefaultModel([], presetOf('kimi')),                                                     // 没有兜底
+    pickDefaultModel([], undefined),
+  ], ['a', 'ZhipuAI/GLM-4.7-Flash', 'a', 'glm-4.7-flash', '', ''])
 })
 test('LOC-F3m 按密钥形状找候选, 按识别顺序排;同形状的几家都在;演示标记之后的形状才算;认不出 → []', () => {
   assert.deepEqual(candidatesForKey(ZHIPU_KEY), ['zhipu-coding', 'zhipu'])
@@ -281,19 +295,25 @@ test('LOC-F3m 状态机: 探测期间密钥或服务商变了 → 旧结果一�
 })
 test('LOC-F3m 状态机: 探测失败 → 模型变成可手填的框, 预填兜底;没有兜底就空着;用户手填过的不被覆盖', () => {
   const withFallback = done(run(evPick('zhipu'), evKey('0'.repeat(8)), evProbeStart()), [['zhipu', probeFail('network')]])
-  assert.deepEqual([withFallback.models, withFallback.model, statusTuple(withFallback)], [[], 'glm-5.4', ['unreachable', 'zhipu', '', 0]])
+  // 兜底 = 预设 fallbackModels 的第一个(OKEY5 起智谱的兜底是免费的 glm-4.7-flash)
+  assert.deepEqual([withFallback.models, withFallback.model, statusTuple(withFallback)], [[], 'glm-4.7-flash', ['unreachable', 'zhipu', '', 0]])
   const noFallback = done(run(evPick('kimi'), evKey('0'.repeat(8)), evProbeStart()), [['kimi', probeFail('http', 500)]])
   assert.deepEqual([noFallback.models, noFallback.model, noFallback.status.kind], [[], '', 'unreachable'])
   const typed = done(run(evPick('zhipu'), evKey('0'.repeat(8)), evModel('my-model'), evProbeStart()), [['zhipu', probeFail('auth', 401)]])
   assert.deepEqual([typed.model, typed.modelEdited, typed.status.kind], ['my-model', true, 'rejected'])
 })
-test('LOC-F3m 状态机: 用户选过模型且它还在新列表里 → 不替换;列表为空时用兜底', () => {
+test('LOC-F3m 状态机: 用户选过模型且它还在新列表里 → 不替换;列表为空时用兜底;没选过时列表里免费的优先(OKEY5)', () => {
   const kept = done(run(evPick('deepseek'), evKey(HEX_KEY), evModel('deepseek-flash'), evProbeStart()), [['deepseek', probeOk(['deepseek-v4-pro', 'deepseek-flash'])]])
   assert.deepEqual([kept.model, kept.modelEdited, kept.models], ['deepseek-flash', true, ['deepseek-v4-pro', 'deepseek-flash']])
   const empty = done(run(evPick('zhipu'), evKey('0'.repeat(8)), evProbeStart()), [['zhipu', probeOk([])]])
-  assert.deepEqual([empty.models, empty.model, empty.status.kind, empty.status.count], [[], 'glm-5.4', 'ok', 0])
+  assert.deepEqual([empty.models, empty.model, empty.status.kind, empty.status.count], [[], 'glm-4.7-flash', 'ok', 0])
   const notInList = done(run(evPick('deepseek'), evKey(HEX_KEY), evModel('gone'), evProbeStart()), [['deepseek', probeOk(['deepseek-chat'])]])
   assert.deepEqual([notInList.model, notInList.modelEdited], ['deepseek-chat', false])
+  // 没选过:列表里有这家免费的 → 选免费的, 不是列表的第一个;没有「免费」字段的(编程套餐)→ 还是列表的第一个
+  const freeFirst = done(run(evPick('zhipu'), evKey('0'.repeat(8)), evProbeStart()), [['zhipu', probeOk(['glm-5.4', 'glm-4.7-flash'])]])
+  assert.deepEqual([freeFirst.model, freeFirst.modelEdited], ['glm-4.7-flash', false])
+  const paidFirst = done(run(evPick('zhipu-coding'), evKey(ZHIPU_KEY), evProbeStart()), [['zhipu-coding', probeOk(['glm-5.4', 'glm-4.7-flash'])]])
+  assert.deepEqual([paidFirst.model, paidFirst.modelEdited], ['glm-5.4', false])
 })
 test('LOC-F3m 状态机: 自定义的名字跟着地址的主机走(转写成内核收得下的样子, KEY2), 用户改过之后就不再跟着;换一家 = 丢掉上一家的列表, 取新预设的名字与地址', () => {
   const s = run(evPick('custom'), evBaseUrl('http://127.0.0.1:5099/v1'))

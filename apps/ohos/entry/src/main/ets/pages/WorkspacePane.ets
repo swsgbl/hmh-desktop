@@ -741,10 +741,10 @@ export struct WorkspacePane {
     // FIX-19: demo mode always sends mode 'ask' (Windows send() hardcodes 'ask', App.tsx L843, so the demo chain
     // always reaches the approval card). Real-kernel path untouched (mode decides whether the kernel waits).
     const demo = this.store.isDemo()
-    const body: TaskReq = { text: text, mode: demo || this.approvalMode !== 'auto' ? 'ask' : 'auto' }
-    if (this.activeId !== '') {
-      body.sessionId = this.activeId
-    }
+    // POL1d(Windows POL1d, App.tsx send):空状态下直接发送 = 先新建会话(与「新建会话」钮同一条路 —— store.openLocalSession:本地占位 id、
+    //   开它的流、Index 收到信号后设为当前会话),再把文字发进这个新会话。此前没有会话时输入框是禁用的(要先 Ctrl+N)。
+    const sid = this.activeId !== '' ? this.activeId : this.store.openLocalSession()
+    const body: TaskReq = { text: text, mode: demo || this.approvalMode !== 'auto' ? 'ask' : 'auto', sessionId: sid }
     // LOC-F3g(Windows App.tsx L911):任务体的 attachments 发绝对路径(搜索结果里记下的 path; 没记下的原样发)
     if (this.attachments.length > 0) {
       body.attachments = this.attachments.map((rel: string): string => this.atPaths.get(rel) ?? rel)
@@ -767,13 +767,13 @@ export struct WorkspacePane {
         const c = o['code']
         const cs = typeof c === 'string' ? c as string : ''
         const reason = cs !== '' && cs !== 'SEND_FAILED' ? ` [${cs}]` : ''
-        this.store.pushSendError(this.L('err.sendFailed') + reason, this.activeId, this.L('err.noRun'))
+        this.store.pushSendError(this.L('err.sendFailed') + reason, sid, this.L('err.noRun'))
       } else if (isQueuedReply(o)) {
         // 会话还在运行: 内核把这条任务排了队, 轮到它开始(run.started)之前气泡下方显示「排队中」
         this.store.markQueued(uid)
       }
     } catch (e) {
-      this.store.pushSendError(this.errText(e), this.activeId, this.L('err.noRun'))
+      this.store.pushSendError(this.errText(e), sid, this.L('err.noRun'))
     }
     this.sending = false
   }

@@ -10,7 +10,7 @@ import {
   modelsUrl, normalizeBaseUrl, parseModelIds, parseProbeInput, parseUrl, pickDefaultModel, presetOf,
   PROVIDER_NAME_PATTERN, providerInputOf, providerNameAccepted, providerNameOfHost, providerSetupReducer,
   INITIAL_PROVIDER_SETUP,
-  type ProbeResult, type ProbeResultFor, type ProviderId, type ProviderSetupEvent, type ProviderSetupState,
+  type ProbeResult, type ProbeResultFor, type ProviderId, type ProviderPreset, type ProviderSetupEvent, type ProviderSetupState,
 } from '../index.ts';
 
 /* ---- 现场拼的样例密钥(零件是重复字符,不是任何一家的真实密钥) ---- */
@@ -27,8 +27,11 @@ function table<T>(title: string, rows: ReadonlyArray<readonly [string, T]>, run:
 
 /* ================= 1. 表的内容逐项钉死 ================= */
 
+/** KEY5:表序 —— 魔搭、硅基流动排在智谱 GLM 之后、编程套餐之前(内容照抄监督者说明 K2 的表,2026-12-31 核实)。 */
 const EXPECTED_ROWS = [
   ['zhipu', 'Zhipu-GLM', 'https://open.bigmodel.cn/api/paas/v4', 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys'],
+  ['modelscope', 'ModelScope', 'https://api-inference.modelscope.cn/v1', 'https://www.modelscope.cn/my/myaccesstoken'],
+  ['siliconflow', 'SiliconFlow', 'https://api.siliconflow.cn/v1', 'https://cloud.siliconflow.cn/account/ak'],
   ['zhipu-coding', 'Zhipu-GLM-Coding', 'https://open.bigmodel.cn/api/coding/paas/v4', 'https://bigmodel.cn/coding-plan/personal/overview'],
   ['deepseek', 'DeepSeek', 'https://api.deepseek.com/v1', 'https://platform.deepseek.com/api_keys'],
   ['kimi', 'Kimi', 'https://api.moonshot.cn/v1', 'https://platform.moonshot.cn/console/api-keys'],
@@ -37,8 +40,11 @@ const EXPECTED_ROWS = [
   ['openai', 'OpenAI', 'https://api.openai.com/v1', 'https://platform.openai.com/api-keys'],
   ['openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'https://openrouter.ai/keys'],
 ] as const;
+/** KEY5:智谱 GLM 的兜底从 glm-5.4 改成免费的 glm-4.7-flash;其余各家没动。 */
 const EXPECTED_LABELS = [
-  ['zhipu', '智谱 GLM', 'Zhipu GLM', ['glm'], ['glm-5.4']],
+  ['zhipu', '智谱 GLM', 'Zhipu GLM', ['glm'], ['glm-4.7-flash']],
+  ['modelscope', '魔搭', 'ModelScope', ['glm', 'qwen', 'deepseek', 'kimi', 'minimax'], ['ZhipuAI/GLM-4.7-Flash']],
+  ['siliconflow', '硅基流动', 'SiliconFlow', [], ['THUDM/GLM-Z1-9B-0414']],
   ['zhipu-coding', '智谱 GLM 编程套餐', 'Zhipu GLM Coding Plan', ['glm'], ['glm-5.4']],
   ['deepseek', 'DeepSeek', 'DeepSeek', ['deepseek'], ['deepseek-v4-pro', 'deepseek-flash']],
   ['kimi', 'Kimi', 'Kimi', ['kimi', 'moonshot'], []],
@@ -49,6 +55,8 @@ const EXPECTED_LABELS = [
 ] as const;
 const EXPECTED_SHAPES = [
   ['zhipu', '^[0-9a-f]{32}\\.[A-Za-z0-9]{16}$'],
+  ['modelscope', null],
+  ['siliconflow', null],
   ['zhipu-coding', '^[0-9a-f]{32}\\.[A-Za-z0-9]{16}$'],
   ['deepseek', '^sk-[0-9a-f]{32}$'],
   ['kimi', '^sk-[A-Za-z0-9]{20,}$'],
@@ -56,6 +64,22 @@ const EXPECTED_SHAPES = [
   ['doubao', null],
   ['openai', '^sk-(proj-)?[A-Za-z0-9_-]{20,}$'],
   ['openrouter', '^sk-or-v1-'],
+] as const;
+/**
+ * KEY5:免费的几家与全部增补字段(free / freeNoteZh / freeNoteEn / freeModels),照抄监督者说明 K2 的表 —— 抄错一个字符都要红。
+ * 没写这些字段的预设,表里那一格是 undefined(「有」还是「没有」也钉住)。
+ */
+const EXPECTED_FREE = [
+  ['zhipu', true, 'GLM-4.7-Flash 等模型长期免费', 'GLM-4.7-Flash and other models are free', ['glm-4.7-flash', 'glm-4.5-flash']],
+  ['modelscope', true, '上百个模型免费调用,有每日额度', 'Over a hundred models, free within a daily quota', ['ZhipuAI/GLM-5.2', 'Qwen/Qwen3.8-27B', 'ZhipuAI/GLM-4.7-Flash', 'deepseek-ai/DeepSeek-V4.1-Flash-1214']],
+  ['siliconflow', true, '部分小模型免费', 'Some small models are free', ['THUDM/GLM-Z1-9B-0414', 'tencent/Hunyuan-MT-7B']],
+  ['zhipu-coding', undefined, undefined, undefined, undefined],
+  ['deepseek', undefined, undefined, undefined, undefined],
+  ['kimi', undefined, undefined, undefined, undefined],
+  ['qwen', true, '新用户每个模型有免费额度', 'New accounts get free quota per model', []],
+  ['doubao', undefined, undefined, undefined, undefined],
+  ['openai', undefined, undefined, undefined, undefined],
+  ['openrouter', true, '带 :free 后缀的模型免费', 'Models with a :free suffix are free', [':free']],
 ] as const;
 
 test('preset table: id / name / baseUrl / keyPage 与 chips 的顺序逐项钉死', () => {
@@ -67,8 +91,11 @@ test('preset table: labels / family / fallback models', () => {
 test('preset table: key shapes', () => {
   assert.deepEqual(PROVIDER_PRESETS.map((p) => [p.id, p.keyShape === null ? null : p.keyShape.pattern.source]), EXPECTED_SHAPES);
 });
+test('preset table: free / free notes / free models', () => {
+  assert.deepEqual(PROVIDER_PRESETS.map((p) => [p.id, p.free, p.freeNoteZh, p.freeNoteEn, p.freeModels]), EXPECTED_FREE);
+});
 test('detect order: pinned', () => {
-  assert.deepEqual(DETECT_ORDER, ['zhipu-coding', 'zhipu', 'deepseek', 'openrouter', 'kimi', 'qwen', 'doubao', 'openai']);
+  assert.deepEqual(DETECT_ORDER, ['zhipu-coding', 'zhipu', 'modelscope', 'siliconflow', 'deepseek', 'openrouter', 'kimi', 'qwen', 'doubao', 'openai']);
 });
 /**
  * 智谱两家排最前、编程套餐在标准之前。套餐密钥与标准密钥互不通用(智谱官方文档
@@ -378,11 +405,13 @@ table('chatModels', [
 test('chatModels: several family words', () => { assert.deepEqual(chatModels(['kimi-k2', 'x', 'moonshot-v1'], ['kimi', 'moonshot']), ['kimi-k2', 'moonshot-v1', 'x']); });
 test('chatModels: family is optional', () => { assert.deepEqual(chatModels(['b', 'a']), ['b', 'a']); });
 test('chatModels: family matching ignores case', () => { assert.deepEqual(chatModels(['GLM-Z', 'q'], ['glm']), ['GLM-Z', 'q']); });
+/** KEY5 起 pickDefaultModel 收的是预设(family / freeModels / fallbackModels);没设 freeModels 的预设行为与从前相同。 */
+const PLAIN = (fallback: readonly string[]): Pick<ProviderPreset, 'family' | 'freeModels' | 'fallbackModels'> => ({ family: [], freeModels: [], fallbackModels: fallback });
 table('pickDefaultModel', [
   ['first of the list', [['m2', 'm1'], ['fallback-1'], 'm2']],
   ['empty list → first fallback', [[], ['fallback-1', 'fallback-2'], 'fallback-1']],
   ['nothing at all → empty', [[], [], '']],
-] as const, ([models, fallback, want]) => { assert.equal(pickDefaultModel(models, fallback), want); });
+] as const, ([models, fallback, want]) => { assert.equal(pickDefaultModel(models, PLAIN(fallback)), want); });
 
 /* ================= 6. candidatesForKey ================= */
 
@@ -586,7 +615,8 @@ test('reducer: a later successful probe keeps a model the user chose when it is 
 test('reducer: an empty list from a successful probe falls back to the preset model', () => {
   const s = providerSetupReducer(started('k', { type: 'pick', id: 'zhipu' }), done('k', 'zhipu', ['zhipu', OK([])]));
   assert.deepEqual(s.models, []);
-  assert.equal(s.model, 'glm-5.4');
+  // KEY5:智谱 GLM 的兜底是免费的 glm-4.7-flash(KEY1–4 时是 glm-5.4)
+  assert.equal(s.model, 'glm-4.7-flash');
   assert.deepEqual(s.status, { kind: 'ok', subject: { kind: 'preset', id: 'zhipu' }, count: 0 });
 });
 test('reducer: custom name follows the address host in a form the kernel accepts, until the user edits it', () => {
@@ -678,9 +708,10 @@ table('reducer: after custom → address → key, the name matches the kernel pr
 /** 选一家预设、粘贴密钥、探测认出模型之后的表单状态。 */
 const presetProbed = (id: ProviderId): ProviderSetupState =>
   providerSetupReducer(started('k', { type: 'pick', id }), done('k', id, [id, OK(['m'])]));
-/** 表单现在只放行内核规矩内的名称:八家预设各走一遍,哪一家的名称存不了这里直接点名。 */
+/** 表单现在只放行内核规矩内的名称:十家预设(KEY5 起多了魔搭、硅基流动)各走一遍,哪一家的名称存不了这里直接点名。 */
 table('reducer: after picking a preset and pasting a key, the form can be saved under the preset name', [
-  ['zhipu', 'zhipu'], ['zhipu-coding', 'zhipu-coding'], ['deepseek', 'deepseek'], ['kimi', 'kimi'],
+  ['zhipu', 'zhipu'], ['modelscope', 'modelscope'], ['siliconflow', 'siliconflow'], ['zhipu-coding', 'zhipu-coding'],
+  ['deepseek', 'deepseek'], ['kimi', 'kimi'],
   ['qwen', 'qwen'], ['doubao', 'doubao'], ['openai', 'openai'], ['openrouter', 'openrouter'],
 ] as const, (id) => {
   const input = providerInputOf(presetProbed(id));

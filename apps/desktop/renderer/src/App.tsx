@@ -7,7 +7,7 @@
  * 审批的权威在 runtime,UI 只转述与转发;Files/Evidence 的路径与数据全部来自后端授权 DTO。
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactElement } from 'react';
-import { INITIAL_PROVIDER_SETUP, providerInputOf, providerSetupReducer } from '@hmh-desktop/contracts';
+import { INITIAL_PROVIDER_SETUP, freePresets, providerInputOf, providerSetupReducer } from '@hmh-desktop/contracts';
 import type { EventEnvelope, RunStatus } from '@hmh-desktop/contracts';
 import { bridge, type BridgeState, type DiffDto, type FsListDto, type ProviderDetailDto, type UpdateStateDto, type WorkspaceDto } from './bridge.ts';
 import { useChrome } from './chrome.ts';
@@ -20,6 +20,10 @@ import {
   QUEUE_FALLBACK_MS, STOP_GRACE_MS, type WaitState,
 } from './run-feedback.ts';
 import { runtimeFallbackToast } from './runtime-fallback.ts';
+import { fsStartPath } from './files-start.ts';
+import { sameWorkspacePath, whereOfPath } from './workspace-where.ts';
+import { errorText } from './host-error.ts';
+import { removeWorkspaceWith, wsRemoveControl } from './workspace-remove.ts';
 import { createBridgeRenameLedger, listedTitle, type RenameLedger } from './rename-reconcile.ts';
 import { useReduceMotion, useTheme } from './theme.ts';
 import { SetupWizard } from './SetupWizard.tsx';
@@ -31,6 +35,8 @@ import { DOCK_TABS, Inspector, type DockTab, type FsPreview, type RemoteWebDto }
 import { SettingsPanel, type SettingsTab } from './components/SettingsPanel.tsx';
 import { Sidebar, type SessionOp, type SessionRow, type StatusFilter } from './components/Sidebar.tsx';
 import { Toolbar, type WsMenuApi } from './components/Toolbar.tsx';
+import { UpdateConfirm } from './components/UpdateConfirm.tsx';
+import { updatePhase } from './components/UpdatePill.tsx';
 import { closeAllLayers, closeTopLayer, useEscapeLayer } from './ui/layers.ts';
 import { mi, sep, type MenuEntry } from './ui/Menu.tsx';
 import { boxOf, type Box } from './ui/position.ts';
@@ -93,6 +99,10 @@ function AppInner(): ReactElement {
   // 用户点"稍后"→ 本次会话静默,下次启动再提醒
   const [update, setUpdate] = useState<UpdateStateDto | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
+  // 「重启并安装更新」确认卡(UPD1):只在更新还是「已下载、可以装」时开着 —— 状态变了(例如安装程序没启动起来)它自己收起,原因在胶囊的浮层里
+  const [updateConfirming, setUpdateConfirming] = useState(false);
+  const updateConfirmOpen = updateConfirming && update !== null && updatePhase(update) === 'ready';
+  useEffect(() => { if (updateConfirming && !updateConfirmOpen) setUpdateConfirming(false); }, [updateConfirming, updateConfirmOpen]);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [currentModel, setCurrentModel] = useState<string>('');
   // 是否已从 host 读到过 model:没读到时 currentModel 的空串不代表「没配置」
@@ -582,27 +592,15 @@ function AppInner(): ReactElement {
     if ('items' in r) setWorkspaces({ current: r.current, items: r.items });
   }, []);
 
+  /** 切到某个工作区。成了先把列表换成切换后的,再清文件数据 ——「文件」页签重新开始列时才知道新的根在哪。 */
   const useWorkspace = useCallback(async (id: string) => {
     if (bridge === undefined) return;
     const r = await bridge.workspaceUse(id);
     if ('ok' in r && r.ok === true) {
-      void refreshWorkspaces();
-      setFsData(null); // 置空触发 Files 面板的 useEffect 自动重载新工作区根
+      await refreshWorkspaces();
+      setFsData(null);
     }
   }, [refreshWorkspaces]);
-
-  const addWorkspace = useCallback(async () => {
-    if (bridge === undefined || wsAddPath.trim() === '') return;
-    const path = wsAddPath.trim();
-    const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-    const r = await bridge.workspaceAdd(name, path);
-    if ('ok' in r && r.ok === true) {
-      setWsAddPath('');
-      void refreshWorkspaces();
-    } else if ('error' in r) {
-      toast({ text: L.dock.addWsFailed(r.error), kind: 'error' });
-    }
-  }, [wsAddPath, refreshWorkspaces, L, toast]);
 
   /** 历史会话:加载 runtime 的 transcript 预览(最后 80 条)+ 该会话尚未处理的审批卡。 */
   const openSession = useCallback(async (id: string): Promise<void> => {
@@ -636,7 +634,8 @@ function AppInner(): ReactElement {
   }, [sessions, leaveSession]);
   openSessionRef.current = openSession;
 
-  const newSession = useCallback((): void => {
+  /** 新建一个本地会话并切过去(回它的 id)。Ctrl+N、工具栏的「新建会话」、空状态里的按钮、空状态下直接发送,走的都是这一个。 */
+  const newSession = useCallback((): string => {
     const id = `web-${Date.now().toString(36)}`;
     const ws = workspaces;
     const cwd = ws !== null ? (ws.items.find((w) => w.id === ws.current)?.path ?? '') : '';
@@ -647,6 +646,7 @@ function AppInner(): ReactElement {
     setRunStatus(null);
     leaveSession();
     setDrawerOpen(false); // 窄窗抽屉模式下新建即收起
+    return id;
   }, [L, workspaces, leaveSession]);
 
   /* ---- 工作区管理(2026-10-11 对标 DSH:左栏工作区栏 + 新建会话选工作区) ----
@@ -656,11 +656,11 @@ function AppInner(): ReactElement {
     if (bridge === undefined) return false;
     const r = await bridge.workspaceUse(id);
     if ('ok' in r && r.ok === true) {
-      void refreshWorkspaces();
+      await refreshWorkspaces(); // 先换列表,再清文件数据(同 useWorkspace)
       setFsData(null); // Files 面板跟随新工作区根
       return true;
     }
-    if ('error' in r) toast({ text: L.sidebar.wsAddFailed(r.error), kind: 'error' });
+    if ('error' in r) toast({ text: L.sidebar.wsAddFailed(errorText(r.error)), kind: 'error' });
     return false;
   }, [refreshWorkspaces, L, toast]);
 
@@ -688,30 +688,73 @@ function AppInner(): ReactElement {
         if (hit !== undefined) await switchWorkspace(hit.id);
       }
     } else if ('error' in r) {
-      toast({ text: L.sidebar.wsAddFailed(r.error), kind: 'error' });
+      toast({ text: L.sidebar.wsAddFailed(errorText(r.error)), kind: 'error' });
     }
   }, [L, switchWorkspace, toast]);
 
-  /** 工作区菜单(单一实例):选择工作区 = 在该工作区新建会话;末项 = 添加工作区。 */
+  /** 检查器「文件」页签里的「添加工作区(绝对路径)」:回车 → 注册 → 成功提示,并选中新加的这个(与「浏览…」选目录之后一样)。
+   *  认不认得出按路径比(sameWorkspacePath);认不出就只提示。失败提示照旧。 */
+  const addWorkspace = useCallback(async () => {
+    if (bridge === undefined || wsAddPath.trim() === '') return;
+    const path = wsAddPath.trim();
+    const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+    const r = await bridge.workspaceAdd(name, path);
+    if ('ok' in r && r.ok === true) {
+      setWsAddPath('');
+      // 答复里带着新列表;没带的主机再拉一次
+      const list = r.items !== undefined && r.current !== undefined ? { current: r.current, items: r.items } : await bridge.workspaces();
+      if ('items' in list) {
+        setWorkspaces({ current: list.current, items: list.items });
+        toast({ text: L.dock.addWsDone(name), kind: 'success' });
+        const hit = list.items.find((w) => sameWorkspacePath(w.path, path));
+        if (hit !== undefined) await switchWorkspace(hit.id);
+      }
+      return;
+    }
+    if ('error' in r) toast({ text: L.dock.addWsFailed(errorText(r.error)), kind: 'error' });
+  }, [wsAddPath, L, toast, switchWorkspace]);
+
+  /** 从列表移除工作区(POL3;只动列表:磁盘上的文件与归在它下面的会话都不删,想再用再添加一次,所以不设确认框)。流程在 workspace-remove.ts。 */
+  const removeWorkspace = useCallback((id: string): Promise<void> => {
+    const b = bridge;
+    if (b === undefined) return Promise.resolve();
+    return removeWorkspaceWith({
+      remove: (wid) => b.workspaceDelete(wid),
+      nameOf: (wid) => workspaces?.items.find((w) => w.id === wid)?.name ?? wid,
+      show: setWorkspaces,
+      reload: refreshWorkspaces,
+      toast: (text, kind) => toast({ text, kind }),
+      dock: L.dock,
+    }, id);
+  }, [workspaces, L, toast, refreshWorkspaces]);
+
+  /** 工作区菜单(单一实例):选择工作区 = 在该工作区新建会话;每行行尾 = 移除;末项 = 添加工作区。 */
   const wsMenu = useMemo<WsMenuApi>(() => ({
     where: wsMenuState?.where ?? null,
     anchor: wsMenuState?.anchor ?? null,
     keyboard: wsMenuState?.keyboard ?? false,
-    open: (where, el, keyboard) => { if (el !== null) setWsMenuState({ where, anchor: boxOf(el.getBoundingClientRect()), keyboard }); },
+    // 打开就重拉一次列表:别处(手机 / TUI / 网页版 / 输入框)刚加的、刚移除的立刻看得到
+    open: (where, el, keyboard) => {
+      if (el === null) return;
+      void refreshWorkspaces();
+      setWsMenuState({ where, anchor: boxOf(el.getBoundingClientRect()), keyboard });
+    },
     close: () => setWsMenuState(null),
-  }), [wsMenuState]);
+  }), [wsMenuState, refreshWorkspaces]);
   const wsEntries = useMemo<MenuEntry[]>(() => [
     { kind: 'label', label: L.sidebar.pickWsFirst },
     ...(workspaces?.items ?? []).map((w) => mi({
       label: w.name,
       icon: w.id === workspaces?.current ? 'folder-open' : 'folder',
       checked: w.id === workspaces?.current,
-      meta: w.path,
+      // 路径放得下整个显示,放不下只显示所在位置的结尾(截在文字这一层,不交给省略号 —— 省略号砍的是结尾,一列工作区就分不出谁是谁)
+      meta: whereOfPath(w.path),
       onSelect: () => { void newSessionIn(w.id); },
+      remove: wsRemoveControl(L.dock, w.name, w.id === workspaces?.current, () => { void removeWorkspace(w.id); }),
     })),
     sep(),
     mi({ label: L.sidebar.wsAdd, icon: 'plus', onSelect: () => { wsMenu.close(); void addWorkspaceBrowse(); } }),
-  ], [workspaces, L, newSessionIn, addWorkspaceBrowse, wsMenu]);
+  ], [workspaces, L, newSessionIn, addWorkspaceBrowse, wsMenu, removeWorkspace]);
 
   // ---- 设置 / 快捷键 / 命令面板:三者互斥(同批打开时后者替换前者) ----
   const openSettings = useCallback((tab: SettingsTab = 'general'): void => {
@@ -720,6 +763,23 @@ function AppInner(): ReactElement {
     setSettingsTab(tab);
     setSettingsOpen(true);
   }, []);
+  /** 配置表单的密钥框每加一拿到焦点一次(KEY5:从「去配置」横幅进来时)。 */
+  const [providerFocusKey, setProviderFocusKey] = useState(0);
+  /** 表单摆出来时什么都没选 → 默认选中第一张免费卡片,焦点放在密钥框(「去配置」横幅与设置里的「添加模型服务」同一个规矩);已经选了服务商就保留原来的。 */
+  const startProviderSetup = useCallback((): void => {
+    if (providerSetup.pickedId === null) dispatchProviderSetup({ type: 'pick', id: freePresets()[0]?.id ?? 'zhipu', via: 'free' });
+    setProviderFocusKey((n) => n + 1);
+  }, [providerSetup.pickedId]);
+  // 「还没有配置模型服务 · 去配置」(KEY5):进来就是「免费开始」
+  const openFreeSetup = useCallback((): void => {
+    startProviderSetup();
+    openSettings('providers');
+  }, [startProviderSetup, openSettings]);
+  // 设置 › 模型服务 ›「添加模型服务」:展开表单(经包过的 setProviderAdding —— 它顺手收掉上一次保存的提示)
+  const addProvider = useCallback((): void => {
+    startProviderSetup();
+    setProviderAdding(true);
+  }, [startProviderSetup]);
   const openShortcuts = useCallback((): void => {
     setCmdOpen(false);
     setSettingsOpen(false);
@@ -761,6 +821,13 @@ function AppInner(): ReactElement {
     toast({ text: r.latest !== null ? L.update.downloading(r.latest) : L.settings.upToDate(r.currentVersion), kind: 'info' });
   }, [checkingUpdate, L, toast]);
 
+  /** 「手动安装」/「打开安装包所在位置」(UPD1):在资源管理器里选中已下载的安装包;安装包已经不在了就说一声。 */
+  const revealUpdate = useCallback(async (): Promise<void> => {
+    if (bridge === undefined) return;
+    const r = await bridge.revealUpdate();
+    if (!('ok' in r)) toast({ text: L.update.revealFailed, kind: 'error' });
+  }, [L, toast]);
+
   // 菜单动作(Alt 呼出的原生应用菜单 / 托盘 → 主题/面板/语言;文件→新建)
   useEffect(() => {
     if (bridge === undefined) return;
@@ -775,6 +842,8 @@ function AppInner(): ReactElement {
       else if (action === 'locale-en') setLocale('en');
       else if (action === 'toggle-locale') setLocale(locale === 'zh' ? 'en' : 'zh');
       else if (action === 'toggle-sidebar') toggleSidebar();
+      // 应用菜单「检查更新…」在已下载时:与胶囊同一个确认卡(UPD1)
+      else if (action === 'update-apply') setUpdateConfirming(true);
     });
     return off;
   }, [locale, newSession, openShortcuts, openSettings, setTheme, setLocale, toggleSidebar]);
@@ -796,7 +865,7 @@ function AppInner(): ReactElement {
 
   // 全局快捷键(蓝本 §8):Ctrl+K 命令面板 / Ctrl+N 新会话 / Ctrl+, 设置 / Ctrl+/ 快捷键帮助 /
   // Ctrl+B 侧栏 / Ctrl+Alt+I 检查器 / Ctrl+F 聚焦会话搜索;向导或窗内面板打开时不抢这些键
-  const modal = settingsOpen || cmdOpen || shortcutsOpen || wizardOpen;
+  const modal = settingsOpen || cmdOpen || shortcutsOpen || wizardOpen || updateConfirmOpen;
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
@@ -909,7 +978,7 @@ function AppInner(): ReactElement {
       void refreshWorkspaces();
       toast({ text: L.composer.folderAdded(name), kind: 'success' });
     } else if ('error' in a) {
-      toast({ text: L.sidebar.wsAddFailed(a.error), kind: 'error' });
+      toast({ text: L.sidebar.wsAddFailed(errorText(a.error)), kind: 'error' });
     }
   }, [L, toast, refreshWorkspaces]);
 
@@ -926,8 +995,9 @@ function AppInner(): ReactElement {
   const noModel = needsModelSetup({ known: modelKnown, model: currentModel });
 
   const send = useCallback(async () => {
-    if (bridge === undefined || draft.trim() === '' || activeSession === '') return;
-    if (noModel) return;
+    if (bridge === undefined || draft.trim() === '' || noModel) return;
+    // 没有会话(空状态)就直接打字发送:先新建会话(与 Ctrl+N、空状态里的按钮是同一个函数),再把这一条发到新会话里
+    const sid = activeSession !== '' ? activeSession : newSession();
     const text = draft;
     const atts = attachments.map((a) => a.path);
     const imgs = images;
@@ -943,18 +1013,18 @@ function AppInner(): ReactElement {
     setQueuedId(null);
     const imgNames = imgs.map((im) => `@${im.name}`).join(' ');
     setItems((prev) => [...prev, { kind: 'user', id: uid, sent: text, text: `${imgNames !== '' ? `${imgNames}\n` : ''}${attachments.length > 0 ? `${attachments.map((a) => `@${a.rel}`).join(' ')}\n` : ''}${text}` }]);
-    const r = await bridge.sendTask(text, activeSession, 'ask', atts, imgs);
+    const r = await bridge.sendTask(text, sid, 'ask', atts, imgs);
     if ('ok' in r && r.ok !== true) {
       const reason = 'code' in r && r.code !== 'SEND_FAILED' ? ` [${String(r.code)}]` : '';
       commitWait(null);
-      setItems((prev) => appendFailure(prev, { id: `send-${Date.now()}`, sessionId: activeSession, runId: L.errors.noRun, failures: [{ code: 'SEND_FAILED', message: `${L.errors.sendFailed}${reason}` }] }, Date.now()));
+      setItems((prev) => appendFailure(prev, { id: `send-${Date.now()}`, sessionId: sid, runId: L.errors.noRun, failures: [{ code: 'SEND_FAILED', message: `${L.errors.sendFailed}${reason}` }] }, Date.now()));
       setRunStatus(null);
     } else if (isQueuedReply(r)) {
       // 会话还在运行:内核把这条任务排了队,轮到它开始(run.started)之前显示「排队中」
       commitWait(reduceWait(waitRef.current, { type: 'queued' }));
       setQueuedId(uid);
     }
-  }, [draft, activeSession, attachments, images, L, noModel, cancelQueueFallback, commitWait]);
+  }, [draft, activeSession, newSession, attachments, images, L, noModel, cancelQueueFallback, commitWait]);
 
   const approve = useCallback(async (granted: boolean) => {
     if (bridge === undefined || activeSession === '') return;
@@ -977,15 +1047,29 @@ function AppInner(): ReactElement {
   }, [activeSession, cancelQueueFallback, commitWait]);
 
   /* ---- M4:Files 面板 ---- */
-  const loadFs = useCallback(async (path: string) => {
-    if (bridge === undefined) return;
+  /** 列一个目录;内核没列出它(目录已经不在了等)回 false,界面保持原样。 */
+  const loadFs = useCallback(async (path: string): Promise<boolean> => {
+    if (bridge === undefined) return false;
     setFsPreview(null);
     const r = await bridge.fsList(path);
-    if ('dirs' in r) {
-      setFsData(r);
-      setFsPath(r.path);
-    }
+    if (!('dirs' in r)) return false;
+    setFsData(r);
+    setFsPath(r.path);
+    return true;
   }, []);
+
+  /** 「文件」页签重新开始列的地方(POL2):当前工作区的根目录 —— 空路径列的是文件系统根(盘符 / /),得自己一层层点进工作区。
+   *  没有工作区,或内核列不了那个目录(工作区的目录已经不在了),才退回列文件系统根;页签不停在「加载中」。 */
+  const loadFsStart = useCallback(async (): Promise<void> => {
+    if (bridge === undefined) return;
+    let ws = workspaces;
+    if (ws === null) {
+      const r = await bridge.workspaces();
+      if ('items' in r) { ws = { current: r.current, items: r.items }; setWorkspaces(ws); }
+    }
+    const root = fsStartPath(ws);
+    if (!(root !== '' && (await loadFs(root)))) await loadFs('');
+  }, [bridge, workspaces, loadFs]);
 
   const previewFile = useCallback(async (path: string) => {
     if (bridge === undefined) return;
@@ -1044,12 +1128,12 @@ function AppInner(): ReactElement {
   }, [activeSession]);
 
   useEffect(() => {
-    if (dockTab === 'files' && fsData === null && hostState === 'ready') void loadFs('');
-    if (dockTab === 'files' && workspaces === null && hostState === 'ready') void refreshWorkspaces();
+    // 没有正在浏览的路径时(切到这一页签 / 切换工作区 / 添加工作区之后)从当前工作区的根目录开始列
+    if (dockTab === 'files' && fsData === null && hostState === 'ready') void loadFsStart();
     if (dockTab === 'evidence' && cog === null && hostState === 'ready') void loadCog();
     if (dockTab === 'diff' && hostState === 'ready') void loadDiff();
     if (dockTab === 'remote') void refreshRemoteWeb();
-  }, [dockTab, hostState, fsData, cog, workspaces, loadFs, loadCog, loadDiff, refreshWorkspaces, refreshRemoteWeb]);
+  }, [dockTab, hostState, fsData, cog, loadFsStart, loadCog, loadDiff, refreshRemoteWeb]);
 
   useEffect(() => {
     if (hostState === 'ready') void refreshProviders(); // 模型弹出按钮 + 首跑引导数据
@@ -1188,7 +1272,9 @@ function AppInner(): ReactElement {
         update={update}
         updateDismissed={updateDismissed}
         dismissUpdate={() => setUpdateDismissed(true)}
-        applyUpdate={() => { if (bridge !== undefined) void bridge.applyUpdate(); }}
+        applyUpdate={() => setUpdateConfirming(true)}
+        retryUpdate={() => { if (bridge !== undefined) void bridge.applyUpdate(); }}
+        revealUpdate={() => { void revealUpdate(); }}
         checkUpdate={() => { void checkUpdate(); }}
       />
       <div className={`app-shell${sidebarCollapsed && !narrow ? ' no-sidebar' : ''}${narrow && drawerOpen ? ' drawer-open' : ''}`}>
@@ -1202,6 +1288,10 @@ function AppInner(): ReactElement {
                 <button type="button" className="btn primary" disabled={runtimeBusy} onClick={() => void pickRuntime()}>{L.guide.pick}</button>
                 <button type="button" className="btn ghost" disabled={runtimeBusy} onClick={() => setRuntimeDismissed(true)}>{L.guide.dismiss}</button>
               </div>
+              <details className="runtime-guide-details" data-testid="runtime-guide-details">
+                <summary>{L.guide.details}</summary>
+                <p>{L.guide.detailsText}</p>
+              </details>
             </div>
           </div>
         )}
@@ -1257,7 +1347,7 @@ function AppInner(): ReactElement {
             busy={busy}
             scrolled={streamEdge.bottom}
             noModel={noModel}
-            setupModel={() => openSettings('providers')}
+            setupModel={openFreeSetup}
             draft={draft}
             setDraft={setDraft}
             enterSends={enterSends}
@@ -1311,6 +1401,8 @@ function AppInner(): ReactElement {
               wsAddPath,
               setWsAddPath,
               addWorkspace: () => { void addWorkspace(); },
+              removeWorkspace: (id) => { void removeWorkspace(id); },
+              reloadWorkspaces: () => { void refreshWorkspaces(); },
               browse: () => {
                 if (bridge === undefined) return;
                 void bridge.pickDirectory(L.dirDialog.title).then((r) => {
@@ -1365,15 +1457,24 @@ function AppInner(): ReactElement {
         providerSetup={providerSetup}
         dispatchProviderSetup={dispatchProviderSetup}
         providerAdding={providerAdding}
-        setProviderAdding={setProviderAdding}
+        addProvider={addProvider}
         saveProvider={() => { void saveProvider(); }}
         providerHint={providerHint}
+        providerFocusKey={providerFocusKey}
         appVersion={state?.appVersion ?? ''}
         checkingUpdate={checkingUpdate}
         checkUpdate={() => { void checkUpdate(); }}
       />
       <CommandPalette L={L} open={cmdOpen} onClose={() => setCmdOpen(false)} commands={commands} />
       <ShortcutsPanel L={L} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <UpdateConfirm
+        L={L.update}
+        version={update?.latest ?? ''}
+        open={updateConfirmOpen}
+        onLater={() => setUpdateConfirming(false)}
+        onManual={() => { setUpdateConfirming(false); void revealUpdate(); }}
+        onConfirm={() => { setUpdateConfirming(false); if (bridge !== undefined) void bridge.applyUpdate(); }}
+      />
     </div>
   );
 }

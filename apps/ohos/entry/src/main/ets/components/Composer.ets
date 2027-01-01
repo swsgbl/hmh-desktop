@@ -24,6 +24,7 @@ import { TipAnchor, tipHide, tipHover } from './Tooltip'
 import { t } from '../model/I18n'
 import { enterAction } from '../model/SettingsBiz'
 import { KEY } from '../model/Cmdk'
+import { chordInsertHotkey } from '../model/FocusHandoff'
 
 export interface ComposerOpts {
   input: string
@@ -39,7 +40,7 @@ export interface ComposerOpts {
   atErr: string
   /** 内核地址为空 = 演示模式(不发请求; placeholder 提示) */
   demo: boolean
-  /** O3-11: 无活动会话(Windows activeSession===''): placeholder phNoSession + textarea disabled */
+  /** O3-11 → POL1d: 无活动会话(Windows activeSession==='')只用来禁用「+」附件钮; 输入框照常可用, 发送即新建会话 */
   noSession: boolean
   locale: string
   onInput: (v: string) => void
@@ -69,6 +70,12 @@ export struct Composer {
   /** O3-8(Windows Composer.tsx L73-81): Ctrl 左/右本地追踪(KEY.CTRL_LEFT 2072 / KEY.CTRL_RIGHT 2073, 同 Index.trackModifier);
    *  换行模式下 Ctrl+Enter 发送。 */
   private ctrlHeld: boolean = false
+  /** POL5b(model/FocusHandoff.ets chordInsertHotkey):Ctrl 上一次松开的时刻(Date.now()),0 = 没松开过。
+   *  真键盘的字符经输入法提交,可能比 Ctrl 的松开晚几毫秒到 → 落笔之前按「此刻按着」或「刚松开不到 CHORD_INSERT_GRACE_MS」判。 */
+  private ctrlUpAt: number = 0
+  /** POL5b:Ctrl+V 的 V 按下过(带字母的组合键走按键回调,看得到)→ 紧接着的那次插入是粘贴,照常插入;用掉或下一次 Ctrl 按下时清。
+   *  不然粘贴一个「/」会被当成 Ctrl+/(「/」「,」自己不走按键回调,见 onWillInsert)。 */
+  private pasteArmed: boolean = false
   /** O3-8: Enter 键行为(设置·通用, AppStorage 'enterSends'; Windows localStorage 'hmh.enterSends', 默认 send) */
   @StorageProp('enterSends') enterSends: boolean = true
   private caret: number = 0
@@ -131,6 +138,16 @@ export struct Composer {
    *  此前信号与计数各挂一个 @Watch → Index 先写信号再让计数加一, 回调跑两次, 搜索框开了又关。 */
   @StorageProp('composerMenuRev') @Watch('onMenuPick') menuPickRev: number = 0
   private taCtl: TextAreaController = new TextAreaController()
+  /** POL5(model/FocusHandoff.ets):对话框(命令面板 / 快捷键面板 / 设置)打开时把焦点交出去 ——
+   *  Index 打开它们时把 'inputHandoffRev' 加一, 这里让文字输入区退出编辑态(控制器的 stopEditing;这个平台上聚焦中的输入框
+   *  只会这样失焦,新挂载节点的 defaultFocus 抢不走 —— 取证机 2027-01-01 23:05 实测:面板开了字还打进输入区)。
+   *  焦点回不回来由 Index 决定:它打开之前读 'composerFocused'(这里在 onFocus / onBlur 里发布)。 */
+  @StorageProp('inputHandoffRev') @Watch('onInputHandoff') handoffRev: number = 0
+
+  /** POL5:Index 打开了对话框 → 退出编辑态, 把焦点让出来 */
+  private onInputHandoff(): void {
+    try { this.taCtl.stopEditing() } catch (e) { /* 忽略 */ }
+  }
 
   /** LOC-3J: 根层菜单项被选 → 先关再执行(与原 menuRow.onClick 顺序一致), 仍调原来的回调 */
   private onMenuPick(): void {
@@ -366,7 +383,7 @@ export struct Composer {
               }
             })
 
-            // 多行输入(textarea min-h 44 max-h 200 pad 12 2 body/20; 无会话 disabled .5), 自增高(不写死 height)
+            // 多行输入(textarea min-h 44 max-h 200 pad 12 2 body/20; POL1d 起无会话时也照常可输入), 自增高(不写死 height)
             TextArea({ text: this.s(this.input), controller: this.taCtl, placeholder: this.placeholder() })
               .id('composer-input')   // O3-13 parity: 任务输入框
               .fontSize(Metrics.fontBody)   // LOC-F3e: Windows .composer textarea = body 13(原先是 prose 15;英文占位文字在 15px 下折成两行, 把输入卡撑高 14)
@@ -376,8 +393,6 @@ export struct Composer {
               .placeholderFont({ size: Metrics.fontBody })   // LOC-F3e:占位文字跟输入文字同字号(Windows ::placeholder 只改颜色)。不写时这个平台上占位文字用自己的默认字号(比 13 大), 英文占位在 416 宽里折成两行
               .caretColor(this.tc(Th.c.accent))
               .backgroundColor(Color.Transparent)
-              .enabled(!this.noSession)
-              .opacity(this.noSession ? 0.5 : 1)
               .padding({ left: 2, right: 2, top: 12, bottom: 12 })   // Windows padding 12px 2px
               .borderRadius(Metrics.radiusSm)
               .constraintSize({ minHeight: 44, maxHeight: 200 })
@@ -396,20 +411,39 @@ export struct Composer {
                 this.onSend()
               })
               .onTextSelectionChange((_s: number, e: number): void => { this.caret = e })
+              // POL5b(取证机实测 2027-01-01 23:27–23:47):输入区聚焦时 Ctrl+/ 与 Ctrl+, 到不了按键回调 —— Ctrl 的 Down / Up 都到了
+              //  组件与根容器,「/」「,」本身却被这个平台的文字输入当一次普通字符提交(onWillInsert 看得到, onKeyEvent 看不到;
+              //  带着字母的组合键如 Ctrl+K 照常走按键事件)。所以在落笔之前拦:Ctrl 按着 + 插入的是「/」或「,」= 那两个快捷键,
+              //  字不落进输入区,改成发信号给 Index(同 onRootKey 的开关)。别的按键、不带 Ctrl 的「/」「,」、粘贴照常插入。
+              .onWillInsert((v: InsertValue): boolean => {
+                if (this.pasteArmed) { this.pasteArmed = false; return true }   // 粘贴(Ctrl+V):照常
+                if (this.shiftHeld) { return true }                               // Ctrl+Shift+7 之类的字符不算快捷键
+                const sinceUp: number = Date.now() - this.ctrlUpAt
+                const h = chordInsertHotkey(v.insertValue, this.ctrlHeld, sinceUp)
+                if (h === '') { return true }
+                AppStorage.setOrCreate('insertHotkey', h)
+                AppStorage.setOrCreate('insertHotkeyRev', (AppStorage.get<number>('insertHotkeyRev') ?? 0) + 1)
+                return false
+              })
               .onKeyEvent((e: KeyEvent): boolean => {
-                // Shift 2047/2048 · Ctrl 2072/2073(KEY.SHIFT_* / KEY.CTRL_*, 与 Index 同值)
+                // Shift 2047/2048 · Ctrl 2072/2073(KEY.SHIFT_* / KEY.CTRL_*, 与 Index 同值)· V 2038(KEY.KEYCODE_V)
                 if (e.keyCode === 2047 || e.keyCode === 2048) {
                   this.shiftHeld = e.type === KeyType.Down
                 } else if (e.keyCode === 2072 || e.keyCode === 2073) {
                   this.ctrlHeld = e.type === KeyType.Down
+                  if (this.ctrlHeld) { this.pasteArmed = false } else { this.ctrlUpAt = Date.now() }
+                } else if (e.keyCode === 2038 && e.type === KeyType.Down && this.ctrlHeld) {
+                  this.pasteArmed = true
                 }
                 return false
               })
               .onFocus(() => {
                 this.focused = true
+                AppStorage.setOrCreate('composerFocused', true)   // POL5:Index 打开对话框之前读它, 决定关掉之后焦点还到这儿
               })
               .onBlur(() => {
                 this.focused = false
+                AppStorage.setOrCreate('composerFocused', false)
               })
               .layoutWeight(1)
 
@@ -529,11 +563,9 @@ export struct Composer {
     setTimeout((): void => { try { this.taCtl.caretPosition(this.caret) } catch (err) { /* 忽略 */ } }, 0)
   }
 
-  /** placeholder 四态(Windows Composer.tsx L57: 无会话 phNoSession / busy phBusy / enterSends phEnterSend / 否则 phCtrlEnter); demo 为本平台特有 */
+  /** placeholder 三态(Windows Composer.tsx L57: busy phBusy / enterSends phEnterSend / 否则 phCtrlEnter); 无会话时与平常同一句
+   *  (Windows POL1d: 空状态下直接打字、发送即新建会话; 从前的 phNoSession「先新建会话」随之取消); demo 为本平台特有 */
   private placeholder(): string {
-    if (this.noSession) {
-      return this.L('comp.phNoSession')
-    }
     if (this.busy) {
       return this.L('comp.phBusy')
     }

@@ -567,6 +567,10 @@ export class DemoRuntime {
       const b = this.body(body)
       return b['id'] === 'ws-demo' ? demoWorkspaces() : this.err(404, 'workspace not found')
     }
+    // POL3: 演示态只有当前这一个工作区 —— 内核的两条拒删原文(at least one workspace must remain / cannot delete the active workspace)
+    if (method === 'POST' && p === '/api/workspaces/delete') {
+      return this.err(400, 'cannot delete the active workspace')
+    }
     if (method === 'GET' && p === '/api/sessions') {
       return { sessions: this.list(), nextCursor: null } as SessionsResp
     }

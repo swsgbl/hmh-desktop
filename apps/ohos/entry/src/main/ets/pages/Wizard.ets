@@ -254,7 +254,7 @@ export struct Wizard {
       ? Promise.resolve() : this.store.saveConfig(url, tok)
     write.then(() => {
       this.store.markLocalKernelSeen()
-      this.store.startSse('')
+      this.store.resumeActive()
       next()
     }).catch(() => {
       next()
@@ -304,6 +304,8 @@ export struct Wizard {
   }
 
   /* ---- 配置页:已有可用配置 → 自动跳完成(Windows providersReady) ---- */
+  // OKEY5:配置组件第一次摆出来、里面什么都没选时, 组件自己默认选中第一张免费卡片(components/ProviderSetup.ets 的 ensureDefaultPick,
+  //   在 aboutToAppear 里调)—— 向导的配置页、设置页「添加模型服务」、一个服务商都没有, 三个入口同一个规矩, 这里不再各写一份
   private enterConfig(): void {
     this.formHint = ''
     if (this.mode === 'remote') {
@@ -402,7 +404,7 @@ export struct Wizard {
     // FIX-13: 令牌框留空 = 保留本机已存令牌(与设置 Provider 表单「API Key(留空=保留已存密钥)」同一规则;
     //   原 saveConfig(fRemote, '') 会把已存令牌覆盖成空 → 403。要清除令牌去设置「内核」页。)
     await this.store.saveConfig(this.fRemote, tokenToPersist(this.fToken, this.store.token))
-    this.store.startSse('')
+    this.store.resumeActive()
     this.saving = false
     this.go('done')
   }
@@ -566,12 +568,13 @@ export struct Wizard {
               Text(this.L('wiz.saveAndContinue'))
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(this.tc(Th.c.onAccent))
+                // 不能点 = 与禁用的描边钮同一个样子(Windows .btn.primary:disabled; POL1b):去掉强调色底, 不靠降透明度
+                .fontColor(this.tc(this.setupSavable(this.setupRev) ? Th.c.onAccent : Th.c.label))
                 .constraintSize({ minHeight: 28 })
                 .padding({ left: 12, right: 12 })
                 .borderRadius(8)
-                .linearGradient(Th.solid(this.tc(Th.c.accent)))
-                .opacity(this.setupSavable(this.setupRev) ? 1 : 0.4)
+                .linearGradient(Th.solid(this.tc(this.setupSavable(this.setupRev) ? Th.c.accent : Th.c.bgElevated)))
+                .border({ width: this.setupSavable(this.setupRev) ? 0 : 1, color: this.tc(Th.c.stroke) })
                 .onClick(() => {
                   if (this.setupSavable(this.setupRev)) {
                     this.saveConfigPage()

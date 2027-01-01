@@ -10,6 +10,7 @@
  */
 import { Th, Metrics, Motion } from '../theme/Theme'
 import { LucideIcon } from './LucideIcon'
+import { MeasureText, MeasureOptions } from '@kit.ArkUI'   // POL3: 工作区行的名字实测宽度(tailMax)
 import { MK, MenuKeyContext, menuKeyAction, menuKeyHeldWhileCovered, nextSelectableIndex } from '../model/MenuKeys'
 
 export class MenuItem {
@@ -25,6 +26,8 @@ export class MenuItem {
   indent: boolean = false  // v7 O3-2: 语言子菜单平铺为两行(避 children), 左缩进 20
   isLabel: boolean = false  // v7 FIX-4(3): 菜单标题行(Windows ui.css .menu-label): 无图标槽, padding 4/8/3/8, subhead semibold label2
   children: MenuItem[] = []  // v7 O3-6: 非空 = 子菜单(右侧展开; Windows MenuItemData.children)
+  removeAria: string = ''    // POL3: 非空 = 行尾一枚「移除」叉(工作区菜单; 网页版 .wsx 同款), 值 = 无障碍文字
+  removeOff: boolean = false // POL3: 叉照画但禁用(当前工作区: 内核拒删, 不给一个只会报错的按钮)
 }
 
 /** Windows Menu.tsx L74 SUB_OPEN_DELAY_MS */
@@ -35,6 +38,19 @@ const MENU_MARGIN = 8
 
 /** Windows ui/position.ts L12 DEFAULT_SIDE.offset 6(元素锚点: 按钮底边到菜单顶边的间距) */
 const MENU_BELOW_OFFSET = 6
+/** POL2(2027-01-01 真机): 菜单项里名字至少占菜单宽的这一份 —— 右侧次要说明(路径 / 服务商名)再长也只能挤到这里为止。
+ *  取证机实测(改前): 工作区菜单里路径一长, 名字只剩约 20px, 全成了「l…」「c…」。 */
+const MENU_LABEL_MIN_SHARE: number = 0.36
+/** 行里还有快捷键时给它留的宽度(「Ctrl+Shift+P」一类的 callout 文字) */
+const MENU_SHORTCUT_W: number = 62
+/** POL3: 行尾「移除」叉的图标位(与图标位 16 同宽) */
+const MENU_REMOVE_W: number = 16
+/** POL3: 行尾「移除」叉发出的信号前缀 —— 值 = 前缀 + 项 id;宿主按前缀分流到「移除」, 不当作选中那一项 */
+export const MENU_REMOVE_PREFIX = 'remove:'
+/** POL3: 信号值是这个前缀开头时返回项 id, 否则返回空串 */
+export function menuRemoveId(v: string): string {
+  return v.startsWith(MENU_REMOVE_PREFIX) ? v.slice(MENU_REMOVE_PREFIX.length) : ''
+}
 
 /** FIX-12(①): 菜单内容总高(含上下 padding 5)—— 行高规则同 AppMenu.rowH(标题 21 / 普通 22 / 分隔线另计 11) */
 export function menuHeight(items: MenuItem[]): number {
@@ -48,6 +64,59 @@ export function menuHeight(items: MenuItem[]): number {
     }
   }
   return h
+}
+
+/** POL3: 一段文字的像素宽(实测 × 1.15 —— 实测比正文真正渲染出来略窄; 2027-01-01 真机: 量 68 的名字渲染出来要 76 以上) */
+function menuTextW(s: string, size: number): number {
+  if (s === '') {
+    return 0
+  }
+  const opts: MeasureOptions = { textContent: s, fontSize: size }
+  return Math.round(MeasureText.measureText(opts) * 1.15)
+}
+
+/** POL3: 一行里名字与右侧次要说明之外的固定部分: 内边距 8×2 + 勾位 / 图标位 / 子菜单箭头 / 「移除」叉 / 快捷键, 各带 7 的间距
+ *  (勾位 / 图标位按整张菜单里有没有定 —— 与 AppMenu.anyCheck / anyIcon 同一规则) */
+export function menuRowFixed(items: MenuItem[], m: MenuItem): number {
+  let check: boolean = false
+  let icon: boolean = false
+  for (let i = 0; i < items.length; i++) {
+    check = check || items[i].checked || items[i].children.length > 0
+    icon = icon || items[i].icon !== '' || items[i].children.length > 0
+  }
+  let fixed: number = 39
+  if (check) {
+    fixed += 12 + 7
+  }
+  if (icon) {
+    fixed += 16 + 7
+  }
+  if (m.children.length > 0) {
+    fixed += 12 - 3 + 7
+  }
+  if (m.removeAria !== '') {
+    fixed += MENU_REMOVE_W + 7   // POL3: 行尾的「移除」叉也要占地方
+  }
+  if (m.shortcut !== '') {
+    fixed += MENU_SHORTCUT_W
+  }
+  return fixed
+}
+
+/** POL3: 菜单的实际宽度 —— 带「移除」叉的菜单(工作区菜单)随内容加宽(Windows 的 .menu 只有 min-width 200, 是内容撑开的):
+ *  最宽的一行 = 固定部分 + 名字(留 8 余量) + 所在位置(至多 110); 封顶 380; 别的菜单 = 宿主给的宽度。
+ *  宿主定位菜单时也用它 —— 2027-01-01 真机: 文件页的菜单按 264 定位, 加宽后叉那一列被裁在窗口外, 点不到。 */
+export function menuWidthFor(items: MenuItem[], base: number): number {
+  let w: number = base
+  for (let i = 0; i < items.length; i++) {
+    const m = items[i]
+    if (m.removeAria === '') {
+      continue
+    }
+    const tail: number = Math.min(110, menuTextW(m.meta, Metrics.fontCallout))
+    w = Math.max(w, menuRowFixed(items, m) + menuTextW(m.label, Metrics.fontBody) + 8 + tail)
+  }
+  return Math.min(380, w)
 }
 
 /** FIX-12(①): 光标点锚点菜单按窗口钳位(镜像 Windows position.ts placeFloating L24-46, offset=0 = Sidebar.tsx L189):
@@ -142,6 +211,8 @@ export struct AppMenu {
   /** O3-6: 本菜单在窗口内的 x 与窗口内容宽(由宿主传入; Area.position 是父相对值=0 不可用, AppStorage 无 winW) → 子菜单出窗翻左 */
   @Prop originX: number = 0
   @Prop winW: number = 1160
+  /** POL4: 宿主给的可用高度(菜单顶边到窗口下沿留 8);内容比它高时装进 Scroll。0 = 不限(没接线的宿主保持原样) */
+  @Prop maxH: number = 0
   /** FIX-8(④): 非空 = 子菜单不由本 Stack 渲染(本平台 Stack 不渲染负偏移子节点 → 翻左的子菜单被裁),
    *  而是写 AppStorage[subHostKey] = { id, y }(y = 子菜单顶部在菜单容器内的 y); 宿主在同层用绝对 position 渲染
    *  (等价 Windows Menu.tsx L229-240 portal 到 body + side=right flip)。收起/卸载时写 { id:'', y:0 }。 */
@@ -311,6 +382,32 @@ export struct AppMenu {
     return false
   }
 
+  /** POL2: 这一行的次要说明(meta)最宽多少 —— 不超过菜单宽的 58%(Windows .menu-tail max-width), 同时给名字留足
+   *  MENU_LABEL_MIN_SHARE 份: 行宽 − 左右内边距 16 − tail 的左外边距 16 − 名字与 tail 的间距 7 − 勾位 / 图标位 / 子箭头
+   *  (各带 7 的间距)− 快捷键位。 */
+  /** 一行里名字与右侧次要说明之外的固定部分(menuRowFixed, 按本菜单的项算) */
+  private rowFixed(m: MenuItem): number {
+    return menuRowFixed(this.items, m)
+  }
+
+  /** POL3: 本菜单的实际宽度 —— 带「移除」叉的随内容加宽, 别的 = 宿主给的宽度(menuWidthFor) */
+  private widthNow(): number {
+    return menuWidthFor(this.items, this.menuW)
+  }
+
+  private tailMax(m: MenuItem): number {
+    const fixed: number = this.rowFixed(m)
+    // POL3: 行尾带「移除」叉的行(工作区菜单)名字优先: 名字按实测宽度留足(封顶菜单宽的一半), 剩下的才给所在位置
+    //   (至少 40, 这时名字自己让出一点)。2027-01-01 真机(264 宽): 按固定份额算, 「loc3-picked」「hmh-desktop」全成了「loc3-…」。
+    if (m.removeAria !== '') {
+      const w: number = this.widthNow()
+      const nameWant: number = Math.min(menuTextW(m.label, Metrics.fontBody) + 8, Math.round(w * 0.5))
+      return Math.max(40, Math.min(Math.round(w * 0.58), w - fixed - nameWant))
+    }
+    const room: number = this.menuW - fixed - Math.round(this.menuW * MENU_LABEL_MIN_SHARE)
+    return Math.max(24, Math.min(Math.round(this.menuW * 0.58), room))
+  }
+
   private anyIcon(): boolean {
     for (let i = 0; i < this.items.length; i++) {
       const m = this.items[i]
@@ -327,6 +424,15 @@ export struct AppMenu {
       return
     }
     AppStorage.setOrCreate(this.signalKey, child.id)
+    AppStorage.setOrCreate('menuRev', (AppStorage.get<number>('menuRev') ?? 0) + 1)
+  }
+
+  /** POL3: 行尾「移除」叉 → 信号值 = 「remove:」+ 项 id, 菜单照常关(宿主的 onPick / menuRev 那条链) */
+  private pickRemove(m: MenuItem): void {
+    if (m.removeOff) {
+      return
+    }
+    AppStorage.setOrCreate(this.signalKey, MENU_REMOVE_PREFIX + m.id)
     AppStorage.setOrCreate('menuRev', (AppStorage.get<number>('menuRev') ?? 0) + 1)
   }
 
@@ -456,8 +562,9 @@ export struct AppMenu {
     return []
   }
 
-  build() {
-    Stack({ alignContent: Alignment.TopStart }) {
+  /** POL4: 菜单主体(行列表 + 玻璃浮层外观)。单独成一个 builder:内容比宿主给的可用高度高时要把它装进 Scroll(见 build) */
+  @Builder
+  menuBody() {
     Column({ space: 0 }) {
       ForEach(this.items, (m: MenuItem, index: number) => {
         if (m.separatorAbove) {
@@ -528,7 +635,7 @@ export struct AppMenu {
                 Text(m.meta)
                   .fontSize(Metrics.fontCallout)
                   .fontColor(this.ink2(m))
-                  .constraintSize({ maxWidth: this.menuW * 0.58 })
+                  .constraintSize({ maxWidth: this.tailMax(m) })   // POL2: 给名字留足, 路径挤到这里为止
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .flexShrink(0)
@@ -547,6 +654,23 @@ export struct AppMenu {
           if (this.hasSub(m)) {
             LucideIcon({ name: 'chevron-right', side: 12, color: this.ink2(m) })
               .margin({ left: -3 })
+          }
+          // POL3: 行尾「移除」叉(工作区菜单; 网页版 .wsx 同款)。当前工作区那行照画但禁用(内核拒删当前工作区)
+          if (m.removeAria !== '') {
+            Row() {
+              LucideIcon({ name: 'x', side: 12, color: this.ink2(m) })
+            }
+            .width(MENU_REMOVE_W)
+            .height(16)
+            .flexShrink(0)
+            .justifyContent(FlexAlign.Center)
+            .borderRadius(4)
+            .opacity(m.removeOff ? 0.35 : 1)
+            .id('mk-remove-' + m.id)   // 取证用: dumpLayout 里按这个 id 量叉的位置
+            .accessibilityText(m.removeAria)
+            .onClick(() => {
+              this.pickRemove(m)
+            })
           }
         }
         .width('100%')
@@ -570,7 +694,7 @@ export struct AppMenu {
         }
       }, (m: MenuItem) => m.id)
     }
-    .width(this.menuW)
+    .width(this.widthNow())
     .padding(Metrics.menuPad)
     // O3-6 F1: 玻璃浮层(Windows .menu background glass-float + backdrop-filter blur 24; 减少透明度 → bgGlassSolid)
     .backgroundColor(this.tc(Th.glass()))
@@ -584,6 +708,26 @@ export struct AppMenu {
     .shadow({ radius: 20, color: '#14000000', offsetY: 8 })
     .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.98, y: 0.98 }))
       .animation({ duration: Th.dur(Motion.fast), curve: Motion.easeOut }))
+  }
+
+  /** POL4: 内容比宿主给的可用高度高(maxH > 0 时才判)→ 菜单里要能滚(Windows 的 .menu 是 overflow-y: auto; 这边此前直接被裁掉, 底下的行点不到) */
+  private needsScroll(): boolean {
+    return this.maxH > 0 && menuHeight(this.items) > this.maxH
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+    if (this.needsScroll()) {
+      // POL4: 高度封在可用高度, 里面能滚
+      Scroll() {
+        this.menuBody()
+      }
+      .height(this.maxH)
+      .scrollable(ScrollDirection.Vertical)
+      .align(Alignment.Top)
+    } else {
+      this.menuBody()
+    }
 
     // ---- 子菜单(Windows Menu.tsx L229-240: side=right, 锚 = 父项 rect, 偏移 6; 悬停父菜单其它行即收) ----
     if (this.subId !== '' && this.subHostKey === '') {
@@ -597,7 +741,7 @@ export struct AppMenu {
         .zIndex(201)
     }
     }
-    .width(this.menuW)
+    .width(this.widthNow())
     // LOC-F3l:认键盘的菜单容器可获焦(按键沿「焦点 → 父链」冒泡, 所以处理写在容器上);focusId 为空 = 这个宿主没接键盘, 一切照旧
     .id(this.focusId)
     .focusable(this.focusId !== '')

@@ -21,6 +21,12 @@ export interface StepContext {
   fakeRequest?: ((method: 'GET' | 'POST', path: string, body?: Record<string, unknown>) => Promise<unknown>) | undefined;
   /** keysetup 专用:把主进程的探测与密钥页外开换成计数替身(探测仍走真实代码);返回之后每一步都能读的计数器。 */
   keySetupStubs?: (() => { probes: string[]; opened: string[] }) | undefined;
+  /** upd1 专用:主进程在验收下记下的「打开安装包所在位置」要选中的路径(不开资源管理器)。 */
+  updateReveals?: (() => string[]) | undefined;
+  /** upd1 专用:主进程到此刻打出来的日志行(UIVERIFY 下主进程自己留的一份)。 */
+  mainLog?: (() => string[]) | undefined;
+  /** upd1 专用:重新打开「安装程序正在启动」的闸(启动成功后它一直占着 —— 生产形态应用那时已经退出;验收形态应用不退出)。 */
+  rearmInstaller?: (() => boolean) | undefined;
 }
 
 export type Pair = [boolean, string];

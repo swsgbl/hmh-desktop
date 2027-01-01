@@ -234,7 +234,7 @@ export struct SessionRowItem {
         // ---- .session-item(行按钮): flex:1 → 190 宽; 底色/悬停底色只盖这一层 ----
         .layoutWeight(1)
         .height('100%')
-        .padding({ left: 6, right: 4 })
+        .padding({ left: 6, right: 8 })   // 右侧 8(Windows POL1b .session-item padding 0 8px 0 6px):时间不贴着选中块的右缘
         .borderRadius(Metrics.radiusSm)
         .linearGradient(Th.solid(this.active ? (this.winActive ? this.tc(Th.c.selection) : this.tc(Th.c.selectionUnfocused)) : ((this.hovered) ? this.tc(Th.c.fillTertiary) : Color.Transparent)))
         .opacity(this.themeRev >= 0 ? 1 : 1)

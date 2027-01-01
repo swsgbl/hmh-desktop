@@ -127,11 +127,16 @@ test('WorkspacePane.doSend:先进入等待再发请求;答复不是 ok → 发�
   const b = body(pane, 'private async doSend(): Promise<void>');
   assert.ok(b.includes('const uid = this.store.sendOptimistic(text, shownText)'), '拿到本地用户条目的 id');
   assert.ok(b.includes("this.L('err.sendFailed') + reason"), '失败卡的原文 = 发送失败那句 + 可选的「 [code]」');
-  assert.ok(b.includes("this.store.pushSendError(this.L('err.sendFailed') + reason, this.activeId, this.L('err.noRun'))"), '三个参数: 原文 / 会话 / 「(未建立运行)」');
+  assert.ok(b.includes("this.store.pushSendError(this.L('err.sendFailed') + reason, sid, this.L('err.noRun'))"), '三个参数: 原文 / 会话 / 「(未建立运行)」');
+  // POL1d(2027-01-01, Windows 58d9266): 没有会话时发送 = 先新建会话(与「新建会话」钮同一个函数、同一个 id), 再把文字发进它;
+  //   两张失败卡的会话也都是这个 id(此前读 this.activeId, 空状态下是 '')
+  assert.ok(b.includes("const sid = this.activeId !== '' ? this.activeId : this.store.openLocalSession()"), '没有会话 → 先 openLocalSession');
+  assert.ok(b.includes('sessionId: sid }'), '任务体带的就是这个会话 id');
+  assert.equal(b.includes(', this.activeId, this.L'), false, '失败卡不再读 this.activeId');
   assert.ok(b.includes("const reason = cs !== '' && cs !== 'SEND_FAILED' ? ` [${cs}]` : ''"), 'code 就是 SEND_FAILED 或没有时不跟');
   assert.ok(b.includes('} else if (isQueuedReply(o)) {'), '只有答复 ok 且声明 queued:true 才算排队');
   assert.ok(b.includes('this.store.markQueued(uid)'), '标记的是刚发的那条');
-  assert.ok(b.includes("this.store.pushSendError(this.errText(e), this.activeId, this.L('err.noRun'))"), '请求本身抛异常也是一张发送失败卡');
+  assert.ok(b.includes("this.store.pushSendError(this.errText(e), sid, this.L('err.noRun'))"), '请求本身抛异常也是一张发送失败卡');
   const iSend = b.indexOf('this.store.sendOptimistic(text, shownText)');
   const iPost = b.indexOf("postJson<Object>('/api/task'");
   const iWait = b.indexOf('this.input = \'\'');

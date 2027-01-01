@@ -1,12 +1,12 @@
 /**
  * v7 O3-4 · D3 文件页签(Windows Inspector.tsx FilesPane L150-196 + panels.css L35-47 1:1)
  *   组「工作区」(仅 wsLoaded 时): 工作区弹出钮(AppMenu 复用, value = 当前工作区名) + 添加行(输入框「添加工作区(绝对路径)…」+「浏览…」钮)
- *   组「文件」: 面包屑(「上级」钮 + 路径 '' →「(选择工作区根)」)+ 列表(行高 26, 目录在前, accent 图标)
+ *   组「文件」: 面包屑(路径在左, '' →「(选择工作区根)」;「上级」钮在右端)+ 列表(行高 26, 目录在前, accent 图标)
  *             空态: (空目录) / 加载中… / host 未连接
  *   预览组(点文件后): 「名(预览,64KB 上限)」+ 等宽 pre(max 320)
  *   数据源(运行时 HTTP): GET /api/workspaces · POST /api/workspaces {name,path} · POST /api/workspaces/use(经 AppStorage wsUseReq 由 Sidebar 执行)
  *             GET /api/fs?path=… · GET /api/fs/read?path=…
- *   加载时机 = Windows App.tsx L914-915: 切到文件页签 且 data===null 且 host ready → loadFs('') / refreshWorkspaces
+ *   加载时机 = Windows App.tsx L914-915: 切到文件页签 且 data===null 且 host ready → 从当前工作区的根目录开始(POL2, 2027-01-01; 此前空路径列的是文件系统根, 用户得自己一层层点进工作区) / refreshWorkspaces
  */
 import { hilog } from '@kit.PerformanceAnalysisKit'
 import { AppStore } from '../model/AppStore'
@@ -14,9 +14,9 @@ import { t } from '../model/I18n'
 import { FontStack, Th, Metrics } from '../theme/Theme'
 import { FsDirResp, FsEntry, FsReadResp, WorkspaceInfo, WorkspacesResp } from '../model/Types'
 import { guardFsDir, guardFsRead, guardWorkspacesResp } from '../model/Guards'
-import { wsNameOf, isAbsPath, parentOf, fsQuery, fsReadQuery, fsRows, fsEmptyKey, previewHead, wsCurrentName, wsSwitched } from '../model/DockFiles'
+import { wsNameOf, isAbsPath, parentOf, fsQuery, fsReadQuery, fsRows, fsEmptyKey, previewHead, wsCurrentName, wsSwitched, whereOfPath } from '../model/DockFiles'
 import { isLocalKernelUrl, pickDirectoryPath } from '../model/PickDir'
-import { MenuItem, AppMenu, menuHeight, placeMenuBelow } from '../components/Menu'
+import { MenuItem, AppMenu, menuHeight, placeMenuBelow, MENU_REMOVE_PREFIX, menuWidthFor } from '../components/Menu'
 import { LucideIcon } from '../components/LucideIcon'
 import { GroupCell, GroupHeading, GroupHairline } from '../components/GroupCell'
 import { tipHover, tipHide } from './Tooltip'
@@ -108,11 +108,31 @@ export struct FilesPane {
       return
     }
     if (!this.wsLoaded) {
-      this.refreshWs()
+      // 工作区列表还没拉过: 先拉, 拉完再从当前工作区的根目录开始(根目录要知道当前工作区的路径)
+      this.refreshWs().then((): void => {
+        if (this.fsData === null) {
+          this.loadFs(this.wsRootPath())
+        }
+      })
+      return
     }
     if (this.fsData === null) {
-      this.loadFs('')
+      this.loadFs(this.wsRootPath())
     }
+  }
+
+  /** POL2(2027-01-01 真机): 当前工作区的根目录; 没有工作区 → ''(那时才列文件系统根, 占位才是「(选择工作区根)」)。
+   *  直接读 AppStorage: 它是唯一的一份(refreshWs / Sidebar 写的就是这里), 不等 @StorageProp 传过来。 */
+  private wsRootPath(): string {
+    const items = AppStorage.get<WorkspaceInfo[]>('wsItems')
+    const cur = AppStorage.get<string>('wsCurrent') ?? ''
+    const list: WorkspaceInfo[] = Array.isArray(items) ? items : []
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === cur) {
+        return list[i].path
+      }
+    }
+    return ''
   }
 
   private async refreshWs(): Promise<void> {
@@ -173,7 +193,23 @@ export struct FilesPane {
         this.fsData = null
         this.fsPath = ''
         await this.refreshWs()
-        await this.loadFs('')
+        await this.loadFs(this.wsRootPath())
+        // POL2(2027-01-01 真机): 添加成功不再无声 —— 提示一句, 并切到新加的这个(与「浏览…」选目录那条路一样; Windows 的浏览路径
+        //   添加后同样选中它)。应答里带着新的工作区列表, 按路径认出它; 认不出(只刷新了列表)就只提示
+        const rawItems: Object = o['items']
+        const items: WorkspaceInfo[] = Array.isArray(rawItems) ? rawItems as WorkspaceInfo[] : []
+        const want: string = p.replace(/[\\/]+$/, '').toLowerCase()
+        let hit: string = ''
+        for (let i = 0; i < items.length; i++) {
+          if (String(items[i].path).replace(/[\\/]+$/, '').toLowerCase() === want) {
+            hit = items[i].id
+          }
+        }
+        toast(this.L('dock.addWsDone').replace('{n}', wsNameOf(p)), 'success')
+        if (hit !== '' && hit !== this.wsCurrent) {
+          AppStorage.setOrCreate('wsUseReq', hit)
+          AppStorage.setOrCreate('wsUseRev', (AppStorage.get<number>('wsUseRev') ?? 0) + 1)
+        }
       }
     } catch (e) {
       const msg = (e as Error).message
@@ -224,7 +260,7 @@ export struct FilesPane {
    *  旧的 {4,22} 以免菜单飞到屏幕角落。 */
   private wsMenuPos(): Position {
     const items = this.wsItemsForMenu()
-    const w = 264
+    const w = menuWidthFor(items, 264)   // POL3: 按实际宽度定位(带叉的菜单会加宽; 按 264 定位时叉那一列被裁在窗口外)
     const h = menuHeight(items)
     const vpH = Number.isFinite(this.winH) && this.winH > 0 ? this.winH : 748
     const vpW = Number.isFinite(this.winW) && this.winW > 0 ? this.winW : 1160
@@ -237,17 +273,32 @@ export struct FilesPane {
     return out
   }
 
+  /** POL4: 工作区菜单的可用高度(与 wsMenuPos 同一次定位的结果; 按钮还没量到时不限)—— 内容比它高时菜单里能滚 */
+  private wsMenuMaxH(): number {
+    if (this.wsBtnB <= 0) {
+      return 0
+    }
+    const items = this.wsItemsForMenu()
+    const vpH = Number.isFinite(this.winH) && this.winH > 0 ? this.winH : 748
+    const vpW = Number.isFinite(this.winW) && this.winW > 0 ? this.winW : 1160
+    return placeMenuBelow(this.wsBtnL, this.wsBtnT, this.wsBtnB, menuWidthFor(items, 264), menuHeight(items), vpW, vpH).maxH
+  }
+
   /** 工作区菜单项(Windows L160: options = items.map(name); 选中 = useWorkspace) */
   private wsItemsForMenu(): MenuItem[] {
     const out: MenuItem[] = []
     const src = Array.isArray(this.wsItems) ? this.wsItems : []
     for (let i = 0; i < src.length; i++) {
+      const cur = src[i].id === this.wsCurrent
       const m = new MenuItem()
       m.id = src[i].id
       m.label = src[i].name
-      m.icon = src[i].id === this.wsCurrent ? 'folder-open' : 'folder'
-      m.checked = src[i].id === this.wsCurrent
-      m.meta = src[i].path
+      m.icon = cur ? 'folder-open' : 'folder'
+      m.checked = cur
+      m.meta = whereOfPath(src[i].path)   // POL2: 路径放得下就全显示, 放不下只显示所在位置的结尾
+      // POL3: 行尾「移除」叉(网页版 .wsx 同款); 当前工作区那行照画但禁用(内核拒删当前工作区)
+      m.removeAria = cur ? this.L('dock.wsRemoveOff') : this.L('dock.wsRemoveAria').replace('{n}', src[i].name)
+      m.removeOff = cur
       out.push(m)
     }
     return out
@@ -260,13 +311,21 @@ export struct FilesPane {
     }
   }
 
-  /** 菜单选中 → 发 wsUseReq/wsUseRev(Sidebar.doUseWs 消费, 与工具栏 ▾ 同路) */
+  /** 菜单选中 → 发 wsUseReq/wsUseRev(Sidebar.doUseWs 消费, 与工具栏 ▾ 同路); POL3: 行尾「移除」叉 → wsRemoveReq */
   private onMenuPick(): void {
     if (!this.wsMenuOpen) {
       return
     }
     this.wsMenuOpen = false
     const id = AppStorage.get<string>('wsReq') ?? ''
+    if (id.startsWith(MENU_REMOVE_PREFIX)) {
+      const rid = id.slice(MENU_REMOVE_PREFIX.length)
+      if (rid !== '') {
+        AppStorage.setOrCreate('wsRemoveReq', rid)
+        AppStorage.setOrCreate('wsRemoveRev', (AppStorage.get<number>('wsRemoveRev') ?? 0) + 1)
+      }
+      return
+    }
     if (id === '' || id === this.wsCurrent) {
       return
     }
@@ -335,7 +394,12 @@ export struct FilesPane {
         .id('tip-ws-picker')
         .onHover((h: boolean) => { tipHover('tip-ws-picker', this.L('dock.wsPickerTip'), h) })
         .onAreaChange((_o: Area, n: Area) => { this.measureBtn(n) })
-        .onClick(() => { tipHide(); this.wsMenuOpen = !this.wsMenuOpen })
+        .onClick(() => {
+          tipHide()
+          this.wsMenuOpen = !this.wsMenuOpen
+          // POL3: 打开时让侧栏重拉一次工作区列表(它发布 wsItems, 本菜单跟着新)
+          if (this.wsMenuOpen) { AppStorage.setOrCreate('wsReloadRev', (AppStorage.get<number>('wsReloadRev') ?? 0) + 1) }
+        })
       }
       .width('100%')
       .constraintSize({ minHeight: 30 })
@@ -401,8 +465,14 @@ export struct FilesPane {
   @Builder
   fsCell() {
     Column({ space: 0 }) {
-      // 面包屑(.fs-crumbs: gap 8, padding 2 10 4 12, callout)
+      // 面包屑(.fs-crumbs: gap 8, padding 2 10 4 12, callout):路径在左(与下面文件行的左缘对齐)、「上级」钮在行的右端(Windows Inspector.tsx 的顺序 + .fs-path flex 1;POL1b)
       Row({ space: 8 }) {
+        Text(this.fsPath === '' ? this.L('dock.wsRoot') : this.fsPath)
+          .fontSize(Metrics.fontCallout)
+          .fontColor(this.tc(Th.c.label2))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
         Row({ space: 6 }) {   // LOC-F3h:Windows app.css L61 .btn gap 6(arrow-up 是 size 12, 不变)
           LucideIcon({ name: 'arrow-up', side: 12, color: this.tc(Th.c.label) })
           Text(this.L('dock.parent'))
@@ -422,12 +492,6 @@ export struct FilesPane {
             this.loadFs(this.fsData === null ? '' : this.fsData.parent)
           }
         })
-        Text(this.fsPath === '' ? this.L('dock.wsRoot') : this.fsPath)
-          .fontSize(Metrics.fontCallout)
-          .fontColor(this.tc(Th.c.label2))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .layoutWeight(1)
       }
       .width('100%')
       .padding({ left: 12, right: 10, top: 2, bottom: 4 })
@@ -557,7 +621,7 @@ export struct FilesPane {
 
       if (this.wsMenuOpen) {
         Column() {
-          AppMenu({ items: this.wsItemsForMenu(), signalKey: 'wsReq', menuW: 264, focusId: 'mk-files-ws', returnFocusId: 'tip-ws-picker', escCloses: true, onClose: () => { this.wsMenuOpen = false } })   // LOC-F3l:键盘导航;关掉后焦点回到工作区弹出钮;这个菜单不在根容器的层栈里 → Esc 自己关
+          AppMenu({ items: this.wsItemsForMenu(), signalKey: 'wsReq', menuW: 264, maxH: this.wsMenuMaxH(), focusId: 'mk-files-ws', returnFocusId: 'tip-ws-picker', escCloses: true, onClose: () => { this.wsMenuOpen = false } })   // LOC-F3l:键盘导航;关掉后焦点回到工作区弹出钮;这个菜单不在根容器的层栈里 → Esc 自己关
         }
         .position(this.wsMenuPos())
         .zIndex(200)

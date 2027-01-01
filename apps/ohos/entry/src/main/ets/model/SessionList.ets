@@ -215,7 +215,8 @@ export function wsGroupLabel(noWsTpl: string, unitTpl: string, ws: string, n: nu
 }
 
 /** v7 O3-3: 工作区菜单项(Windows App.tsx wsEntries L608-619; 工具栏 ▾ 与侧栏共用)。
- *  顺序: label「选择工作区」/ 每工作区(name, icon folder-open|folder, checked=当前, meta=path) / separator / 添加工作区…(plus) */
+ *  顺序: label「选择工作区」/ 每工作区(name, icon folder-open|folder, checked=当前, meta=path) / separator / 添加工作区…(plus)
+ *  POL3: 工作区行带行尾「移除」叉(removeAria 非空; 网页版 .wsx 同款) —— 当前工作区那行照画但禁用(removeOff: 内核拒删当前工作区) */
 export interface WsMenuEntry {
   kind: 'label' | 'item' | 'separator'
   id: string
@@ -223,20 +224,39 @@ export interface WsMenuEntry {
   icon: string
   checked: boolean
   meta: string
+  removeAria: string
+  removeOff: boolean
 }
 
 export interface WsMenuWs { id: string; name: string; path: string }
 
-export function wsMenuEntries(items: WsMenuWs[], current: string, pickLabel: string, addLabel: string): WsMenuEntry[] {
+/** removeTpl = 「移除工作区 {n}」这条无障碍文字的模板, offTpl = 当前工作区那行的说明; 两个都空 = 这个菜单不放「移除」叉 */
+export function wsMenuEntries(items: WsMenuWs[], current: string, pickLabel: string, addLabel: string,
+  removeTpl: string = '', removeOffTpl: string = ''): WsMenuEntry[] {
   const list: WsMenuEntry[] = []
-  list.push({ kind: 'label', id: 'head', label: pickLabel, icon: '', checked: false, meta: '' })
+  list.push({ kind: 'label', id: 'head', label: pickLabel, icon: '', checked: false, meta: '', removeAria: '', removeOff: false })
   const arr = Array.isArray(items) ? items : []
   for (let i = 0; i < arr.length; i++) {
     const w = arr[i]
     const cur = w.id === current
-    list.push({ kind: 'item', id: 'ws:' + w.id, label: w.name, icon: cur ? 'folder-open' : 'folder', checked: cur, meta: w.path })
+    list.push({
+      kind: 'item', id: 'ws:' + w.id, label: w.name, icon: cur ? 'folder-open' : 'folder', checked: cur, meta: w.path,
+      removeAria: removeTpl === '' ? '' : (cur ? removeOffTpl : removeTpl.replace('{n}', w.name)), removeOff: removeTpl !== '' && cur,
+    })
   }
-  list.push({ kind: 'separator', id: 'sep', label: '', icon: '', checked: false, meta: '' })
-  list.push({ kind: 'item', id: 'add', label: addLabel, icon: 'plus', checked: false, meta: '' })
+  list.push({ kind: 'separator', id: 'sep', label: '', icon: '', checked: false, meta: '', removeAria: '', removeOff: false })
+  list.push({ kind: 'item', id: 'add', label: addLabel, icon: 'plus', checked: false, meta: '', removeAria: '', removeOff: false })
   return list
+}
+
+/** POL3: 内核拒删工作区的两条原文 → 词条键; 别的错误原样返回空串(调用方按通用错误处理) */
+export function wsRemoveErrorKey(msg: string): string {
+  const m = msg.toLowerCase()
+  if (m.indexOf('active workspace') >= 0) {
+    return 'dock.wsRemoveActive'
+  }
+  if (m.indexOf('at least one workspace') >= 0) {
+    return 'dock.wsRemoveLast'
+  }
+  return ''
 }

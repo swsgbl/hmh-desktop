@@ -11,10 +11,13 @@ import { createPortal } from 'react-dom';
 import { boxOf, type Box } from './position.ts';
 
 const DELAY_MS = 600;
+/** 显示期间多久看一眼锚点元素还在不在文档里。 */
+const WATCH_MS = 300;
 const BELOW = { align: 'center', side: 'bottom', offset: 6 } as const;
 const ABOVE = { align: 'center', side: 'top', offset: 6 } as const;
 
-interface HostApi { schedule(label: string, el: HTMLElement): void; showNow(label: string, el: HTMLElement): void; hide(): void }
+/** `retire(el)`:只有正显示着的提示条挂在 el 上才收起(Tip 卸载时用,别的元素的提示条不动)。 */
+interface HostApi { schedule(label: string, el: HTMLElement): void; showNow(label: string, el: HTMLElement): void; hide(): void; retire(el: HTMLElement | null): void }
 const TipContext = createContext<HostApi | null>(null);
 
 type El = HTMLElement;
@@ -28,6 +31,8 @@ interface TipChildProps {
 export function TooltipHost({ children }: { children: ReactNode }): ReactElement {
   const [tip, setTip] = useState<{ label: string; anchor: Box } | null>(null);
   const timer = useRef<number | null>(null);
+  /** 提示条正挂着的那个元素。 */
+  const anchorEl = useRef<El | null>(null);
   const ref = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const clear = useCallback((): void => {
@@ -36,21 +41,28 @@ export function TooltipHost({ children }: { children: ReactNode }): ReactElement
   }, []);
   const hide = useCallback((): void => {
     clear();
+    anchorEl.current = null;
     setTip(null);
+  }, [clear]);
+  const show = useCallback((label: string, el: El): void => {
+    clear();
+    if (!el.isConnected) return;
+    anchorEl.current = el;
+    setTip({ label, anchor: boxOf(el.getBoundingClientRect()) });
   }, [clear]);
   const schedule = useCallback((label: string, el: El): void => {
     clear();
     timer.current = window.setTimeout(() => {
       timer.current = null;
-      setTip({ label, anchor: boxOf(el.getBoundingClientRect()) });
+      show(label, el);
     }, DELAY_MS);
-  }, [clear]);
-  const showNow = useCallback((label: string, el: El): void => {
-    clear();
-    setTip({ label, anchor: boxOf(el.getBoundingClientRect()) });
-  }, [clear]);
-  const api = useRef<HostApi>({ schedule, showNow, hide });
-  api.current = { schedule, showNow, hide };
+  }, [clear, show]);
+  const showNow = show;
+  const retire = useCallback((el: El | null): void => {
+    if (el !== null && anchorEl.current === el) hide();
+  }, [hide]);
+  const api = useRef<HostApi>({ schedule, showNow, hide, retire });
+  api.current = { schedule, showNow, hide, retire };
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -58,8 +70,18 @@ export function TooltipHost({ children }: { children: ReactNode }): ReactElement
     setSize({ width: el.offsetWidth, height: el.offsetHeight });
   }, [tip]);
 
-  // 任何点击 / 按键 / 滚动 / 失焦 / 缩放都收起(与 macOS help tag 一致)
+  // 元素被卸载时不会再有 mouseleave / blur(关掉设置面板、切页签):显示期间盯着锚点还在不在文档里,不在就收起
   const active = tip !== null;
+  useEffect(() => {
+    if (!active) return;
+    const watch = window.setInterval(() => {
+      const el = anchorEl.current;
+      if (el === null || !el.isConnected) hide();
+    }, WATCH_MS);
+    return () => window.clearInterval(watch);
+  }, [active, hide]);
+
+  // 任何点击 / 按键 / 滚动 / 失焦 / 缩放都收起(与 macOS help tag 一致)
   useEffect(() => {
     if (!active) return;
     const opts: AddEventListenerOptions = { capture: true };
@@ -95,12 +117,17 @@ export function TooltipHost({ children }: { children: ReactNode }): ReactElement
 
 export function Tip({ label, children, disabled }: { label: string; children: ReactElement<TipChildProps>; disabled?: boolean | undefined }): ReactElement {
   const host = useContext(TipContext);
+  const mine = useRef<El | null>(null);
+  // 卸载时收起挂在自己身上的提示条。宿主的接口对象每次重画都是新的,这里经 ref 取,免得重画一次就被当成卸载
+  const hostRef = useRef(host);
+  hostRef.current = host;
+  useEffect(() => () => hostRef.current?.retire(mine.current), []);
   if (host === null || disabled === true || label === '') return children;
   const p = children.props;
   return cloneElement(children, {
-    onMouseEnter: (e: ReactMouseEvent<El>): void => { p.onMouseEnter?.(e); host.schedule(label, e.currentTarget); },
+    onMouseEnter: (e: ReactMouseEvent<El>): void => { p.onMouseEnter?.(e); mine.current = e.currentTarget; host.schedule(label, e.currentTarget); },
     onMouseLeave: (e: ReactMouseEvent<El>): void => { p.onMouseLeave?.(e); host.hide(); },
-    onFocus: (e: ReactFocusEvent<El>): void => { p.onFocus?.(e); if (e.target.matches(':focus-visible')) host.showNow(label, e.currentTarget); },
+    onFocus: (e: ReactFocusEvent<El>): void => { p.onFocus?.(e); mine.current = e.currentTarget; if (e.target.matches(':focus-visible')) host.showNow(label, e.currentTarget); },
     onBlur: (e: ReactFocusEvent<El>): void => { p.onBlur?.(e); host.hide(); },
   });
 }

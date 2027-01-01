@@ -46,6 +46,7 @@ test('LOC-F3m 表单状态只有一个家: 组件从 AppStorage 取(Windows 在 
   assert.ok(d![1].includes("AppStorage.setOrCreate('providerSetupRev', (AppStorage.get<number>('providerSetupRev') ?? 0) + 1)"), '每派发一次把计数加一(向导底部的保存钮靠它重算)')
   for (const [name, text] of [['设置页', sp], ['向导', wiz]] as Array<[string, string]>) {
     once(text, "import { ProviderSetup, dispatchSetup, setupState } from '../components/ProviderSetup'", `${name}: 组件的三个入口`)
+    // 清表单与取表单(默认选中第一张免费卡片是组件自己在 aboutToAppear 里做的, 两个宿主都不用管;见下面「向导进配置页」那条)
     once(text, "import { evReset, providerInputOf } from '../model/ProviderPresets'", `${name}: 清表单与取表单`)
     for (const gone of ['@State fName', '@State fUrl', '@State fModel', '@State fKey', '@State pvName', '@State pvUrl', '@State pvModel', '@State pvKey']) {
       assert.equal(text.includes(gone), false, `${name}: 还自己存着表单字段 ${gone}`)
@@ -83,6 +84,17 @@ test('LOC-F3m 向导进配置页 = Windows SetupWizard.tsx L107-121: 还在查 /
   // 与 Windows 不同的两支, 如实登记(两边都让它出配置组件, 不卡在「加载中」)
   assert.ok(e.includes("if (this.store.baseUrl === '' && !this.store.isDemo()) {\n      this.providersKnown = true\n      return\n    }"), '没连上内核: 不查, 直接出配置组件(Windows 那边等 host ready)')
   assert.ok(/\.catch\(\(\) => \{[\s\S]*?this\.providersReady = false/.test(e), '没读到状态: 照常出配置组件(Windows 那边会一直等)')
+  // OKEY5(表单第一次摆出来、里面什么都没选):默认选中第一张免费卡片, 三步直接就在眼前 —— Windows SetupWizard.tsx 的 freeDefaultGiven 那个 effect;
+  //   这边放在组件里(aboutToAppear 调 ensureDefaultPick):向导的配置页、设置页「添加模型服务」、一个服务商都没有, 三个入口同一个规矩, 宿主不用各写一份
+  assert.ok(winWiz.includes("if (page !== 'config' || providersReady !== false || freeDefaultGiven.current) return;"), 'Windows 默认选免费卡片的时机变了')
+  assert.ok(winWiz.includes("if (providerSetup.pickedId === null) dispatchProviderSetup({ type: 'pick', id: freePresets()[0]?.id ?? 'zhipu', via: 'free' });"), 'Windows 默认选中哪一张变了')
+  const pickAt = setup.indexOf('export function ensureDefaultPick(): void {')
+  assert.ok(pickAt > 0, 'ensureDefaultPick 缺失')
+  const pick = setup.slice(pickAt, setup.indexOf('\n}\n', pickAt))
+  assert.ok(pick.includes('if (setupState().pickedId !== null) {') && pick.includes("dispatchSetup(evPick(FREE_CARD_ORDER[0], 'free'))") && !pick.includes('focusMenuNode'), '已经选过就不动;没选过 = 第一张免费卡片(智谱 GLM, FREE_CARD_ORDER 的第一个);不自动聚焦密钥框(这个平台上程序化聚焦可能带出软键盘盖住表单, 真机 2027-01-01 02:08; Windows 那边聚焦, 有意的差异)')
+  const appear = body(setup, '  aboutToAppear(): void {')
+  assert.ok(appear.indexOf('ensureDefaultPick()') > 0 && appear.indexOf('ensureDefaultPick()') < appear.indexOf('this.st = setupState()'), '组件一挂上、读状态之前就给默认选中')
+  assert.equal(count(wiz, 'ensureDefaultPick('), 0, '向导不再自己写一份(三个入口同一个规矩)')
 })
 
 test('LOC-F3m 向导底部操作条 = Windows SetupWizard.tsx L201-226: 「跳过」与「保存并继续」只在要配置时出现;保存钮表单没填全是灰的', () => {
@@ -95,17 +107,18 @@ test('LOC-F3m 向导底部操作条 = Windows SetupWizard.tsx L201-226: 「跳�
   // 保存钮: 与 primaryBtn 同款(accent 实底 · onAccent · medium · min-h 28 · pad 0 12 · r8), 但直接写在 build() 里 ——
   //   取证机实测教训(LOC-F3m 设备实测第 4 条): 写成 builder 的第三个值参 `providerInputOf(setupState()) !== null` 时表单填完了钮还是灰的:
   //   那个式子没有任何状态依赖(表单状态在 AppStorage 里, setupState() 是普通函数), 外面 if 的条件又一直是真、分支不重建。
-  //   现在: 不透明度那一行读 this.setupRev(@StorageProp, 配置组件每派发一次加一)→ 有依赖 → 重算。
+  //   现在: 颜色 / 描边这几行读 this.setupRev(@StorageProp, 配置组件每派发一次加一)→ 有依赖 → 重算。
   const foot = wiz.indexOf("} else if (this.page === 'config') {")
   assert.ok(foot > 0, '本机模式的配置页分支缺失')
   const footEnd = wiz.indexOf("} else if (this.page === 'done') {", foot)
   const f = wiz.slice(foot, footEnd)
   assert.ok(f.includes('if (this.providersKnown && !this.providersReady) {'), '保存钮的条件: 还在查 / 已有可用密钥时不画')
   assert.ok(f.includes("Text(this.L('wiz.saveAndContinue'))"), '保存并继续直接写在 build() 里(不经过 builder)')
-  assert.ok(f.includes('.linearGradient(Th.solid(this.tc(Th.c.accent)))') && f.includes('.constraintSize({ minHeight: 28 })') && f.includes('.padding({ left: 12, right: 12 })') && f.includes('.borderRadius(8)') && f.includes('.fontWeight(FontWeight.Medium)'), '与 primaryBtn 同款')
-  assert.ok(f.includes('.opacity(this.setupSavable(this.setupRev) ? 1 : 0.4)'), '不能点 = 40% 不透明;表达式里读 setupRev(有依赖才重算)')
+  //   能点时与 primaryBtn 同款(accent 实底 · onAccent · medium · min-h 28 · pad 0 12 · r8);POL1b 起不能点 = 禁用的描边钮的样子(见下一条)
+  assert.ok(f.includes('Th.c.accent : Th.c.bgElevated)))') && f.includes('.constraintSize({ minHeight: 28 })') && f.includes('.padding({ left: 12, right: 12 })') && f.includes('.borderRadius(8)') && f.includes('.fontWeight(FontWeight.Medium)'), '与 primaryBtn 同款')
+  assert.ok(f.includes('.fontColor(this.tc(this.setupSavable(this.setupRev) ? Th.c.onAccent : Th.c.label))') && f.includes(': Th.c.bgElevated)))') && f.includes('.border({ width: this.setupSavable(this.setupRev) ? 0 : 1, color: this.tc(Th.c.stroke) })'), '不能点 = 与禁用的描边钮同一个样子(POL1b);表达式里读 setupRev(有依赖才重算)')
   assert.ok(f.includes('.onClick(() => {\n                  if (this.setupSavable(this.setupRev)) {\n                    this.saveConfigPage()\n                  }\n                })'), '不能点 = 点了不动')
-  assert.equal(count(wiz, 'this.setupSavable(this.setupRev)'), 2, '不透明度与点击各读一次(两处都要带依赖)')
+  assert.equal(count(wiz, 'this.setupSavable(this.setupRev)'), 4, '字色 / 底色 / 描边 / 点击各读一次(四处都要带依赖;POL1b 起不靠不透明度)')
   assert.equal(count(wiz, 'providerInputOf(setupState()) !== null'), 1, '「填全了」的判断只在 setupSavable 里一处(saveProvider 走的是 input === null)')
   const sav = body(wiz, '  private setupSavable(rev: number): boolean {')
   assert.ok(sav.includes('return rev >= 0 && providerInputOf(setupState()) !== null'), 'setupSavable: rev 只为建立依赖, 判断看表单')

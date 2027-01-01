@@ -144,7 +144,8 @@ const LAYOUT = `(function(){
 })()`;
 
 /** 没有会话:空状态里带「新建会话」按钮,输入框不可用。 */
-const NO_SESSION = `var b=document.querySelector('.stream-empty .btn.primary'), ta=document.querySelector('.composer textarea'); return {ok: !!b && !!ta && ta.disabled===true, detail: 'button='+(b ? b.textContent.trim() : 'none')+' composer='+(ta ? String(ta.disabled) : 'none')};`;
+/* POL1 15:没有会话时输入框不再禁用(空状态下直接打字就能开始);「+」附件钮照旧禁用 */
+const NO_SESSION = `var b=document.querySelector('.stream-empty .btn.primary'), ta=document.querySelector('.composer textarea'), add=document.querySelector('[data-testid="composer-add"]'); return {ok: !!b && !!ta && ta.disabled===false && !!add && add.disabled===true, detail: 'button='+(b ? b.textContent.trim() : 'none')+' composer='+(ta ? String(ta.disabled) : 'none')+' attachDisabled='+(add ? String(add.disabled) : 'none')};`;
 /** 等页面重排并出一帧(窗口被盖住时 rAF 不触发,带超时兜底)。 */
 const SETTLE = `new Promise(function(r){ setTimeout(r, 60); requestAnimationFrame(function(){ setTimeout(r, 0); }); })`;
 const click = (ctx: StepContext, sel: string): Promise<unknown> => ctx.js(`(function(){ var el=document.querySelector(${JSON.stringify(sel)}); if(el) el.click(); return !!el; })()`);

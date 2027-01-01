@@ -13,7 +13,7 @@ import { Menu, mi, sep, useMenuTrigger, type MenuEntry } from '../ui/Menu.tsx';
 import { boxOf, type Box } from '../ui/position.ts';
 import { Tip } from '../ui/Tooltip.tsx';
 import { moreButtonName } from '../narrow-copy.ts';
-import { UpdatePill, updatePhase } from './UpdatePill.tsx';
+import { UpdatePill, launchFailed, launchReason, updatePhase } from './UpdatePill.tsx';
 
 /** 尾随区放不下时并进 ⋯ 菜单(NARROW3)。窗口最窄、状态最满时按先后把入口并进去,直到放得下为止:① 更新胶囊 ② 检查器钮;
  *  侧栏钮、新建钮、运行状态胶囊(含停止钮)、模型弹出按钮、设置钮、⋯ 钮永远留在工具栏上。
@@ -95,7 +95,12 @@ export interface ToolbarProps {
   update: UpdateStateDto | null;
   updateDismissed: boolean;
   dismissUpdate: () => void;
+  /** 「重启更新」:先弹确认卡(UPD1)。 */
   applyUpdate: () => void;
+  /** 安装程序没启动起来时的「再试一次」:直接再启动。 */
+  retryUpdate: () => void;
+  /** 「打开安装包所在位置」。 */
+  revealUpdate: () => void;
   checkUpdate: () => void;
 }
 
@@ -145,10 +150,13 @@ export function Toolbar(p: ToolbarProps): ReactElement {
   // 未连接:状态文字照旧显示;放不下才收(红点留下)—— 运行中那一档(标题区与连接点都让出去了),或两项都并进 ⋯ 之后仍放不下的那一档
   const hostLabelShown = !p.host.connected && !(p.busy && vw < RUNNING_TIGHT) && vw >= TEXT_AT[fullLevel];
   const [updateRequest, setUpdateRequest] = useState(0);
+  const updateFailed = launchFailed(p.update);
   const updateEntry = p.update === null ? null : (() => {
     const phase = updatePhase(p.update);
     if (phase === 'downloading') return { label: L.update.pillDownloading, icon: 'download' as const };
     if (phase === 'ready') return { label: L.update.pillReady, icon: 'refresh' as const };
+    // 没能启动安装程序(UPD1):菜单里把原因写全,胶囊上只放一句、原因在提示里
+    if (launchFailed(p.update)) return { label: L.update.launchFailed(launchReason(L.update, p.update.launchError)), icon: 'triangle-alert' as const };
     return { label: L.update.checkFailed, icon: 'triangle-alert' as const };
   })();
 
@@ -174,9 +182,9 @@ export function Toolbar(p: ToolbarProps): ReactElement {
       ],
     }),
     sep(),
-    // 并进 ⋯ 的更新胶囊:一项带着当前状态(下载更新 / 重启更新 / 更新检查失败),点了与胶囊同一个动作 —— 打开详情浮层;
-    // 顶替原来那一项(「重启并安装更新」/「检查更新…」),免得菜单里有两项更新
-    merged.update && updateEntry !== null
+    // 并进 ⋯ 的更新胶囊,或胶囊没能启动安装程序:一项带着当前状态(下载更新 / 重启更新 / 没能启动安装程序:原因),点了与胶囊同一个动作 —— 打开详情浮层;
+    // 其余时候顶替原来那一项(「重启并安装更新」/「检查更新…」),免得菜单里有两项更新
+    updateEntry !== null && (merged.update || updateFailed)
       ? mi({ label: updateEntry.label, icon: updateEntry.icon, onSelect: () => setUpdateRequest((n) => n + 1) })
       : p.update?.downloaded === true
         ? mi({ label: L.menu.restartUpdate(p.update.latest ?? '?'), icon: 'refresh', onSelect: p.applyUpdate })
@@ -277,7 +285,7 @@ export function Toolbar(p: ToolbarProps): ReactElement {
             {merged.update && <span className="more-dot" data-testid="more-dot" aria-hidden="true" />}
           </button>
         </Tip>
-        <UpdatePill L={L.update} update={p.update} dismissed={p.updateDismissed} onDismiss={p.dismissUpdate} onApply={p.applyUpdate} onRetry={p.checkUpdate} merged={merged.update} fallbackAnchor={moreRef} openRequest={updateRequest} />
+        <UpdatePill L={L.update} update={p.update} dismissed={p.updateDismissed} onDismiss={p.dismissUpdate} onApply={p.applyUpdate} onRetry={p.checkUpdate} onReveal={p.revealUpdate} onTryAgain={p.retryUpdate} merged={merged.update} fallbackAnchor={moreRef} openRequest={updateRequest} />
       </div>
       {doc !== null && (
         <Menu entries={docEntries} anchor={doc.anchor} label={L.toolbar.docMenuAria} testId="doc-menu" onClose={closeDoc} initialActive={doc.keyboard} returnFocusTo={() => docRef.current} />

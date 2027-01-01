@@ -2,7 +2,9 @@
  *  覆盖:检查通道链默认顺序与超时(直连 → atomgit → gh-proxy → ghfast)、
  *  双仓映射 URL、通道粘性排序、非法粘性回退、响应归一(GitHub 对象 /
  *  atomgit 数组)、安装包资产挑选、下载候选链(atomgit 同源优先 + GitHub
- *  兜底 / GitHub 命中镜像链)、size 校验、全通道失败错误串格式。 */
+ *  兜底 / GitHub 命中镜像链)、size 校验、全通道失败错误串格式。
+ *  UPD3(2026-01-02):版本比较只比数值段(带 -hap 后缀的 tag 不压过更新的干净版本)、
+ *  数组通道优先带 Windows 安装包的 release。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -97,6 +99,78 @@ test('cmpVersion:v 前缀可选、不足三段补 0、数值比较', () => {
   assert.equal(cmpVersion('0.10.0', '0.9.0'), 1);
   assert.equal(cmpVersion('1.0', '1.0.0'), 0);
   assert.equal(cmpVersion('1.2', '1.1.9'), 1);
+});
+
+// ---- UPD3(2026-01-02):atomgit(国内)通道把「最新版」挑错了 ----
+// 事故形状:'0.2.14-hap'.split('.')[2] 是 '14-hap',Number('14-hap') 是 NaN;NaN 与任何数
+// 「不相等」又「不小于」→ 判成更大。于是任何带 -hap 后缀的 tag 都大于一切干净版本,
+// 两个 -hap tag 之间又总是靠后的赢 —— 列表里最后一个 -hap 被当成了最新版。
+const CMP_ROWS = [
+  ['v0.2.14-hap', 'v0.2.18', -1, '带 -hap 后缀的 tag 不比干净的新版本大(事故形状)'],
+  ['v0.2.18', 'v0.2.14-hap', 1, '同一个比较反过来'],
+  ['v0.2.14-hap', 'v0.2.15-hap', -1, '两个 -hap tag 之间比数字,不是列表里靠后的赢'],
+  ['v0.2.17-hap', 'v0.2.17', 0, '后缀不参与比较:同号的带后缀 tag 与干净 tag 算相同'],
+  ['v1.0.0', 'v0.2.18', 1, '主版本号大的大'],
+  ['v0.2.9', 'v0.2.10', -1, '按数值比,不按字典序'],
+  ['0.2.12', 'v0.2.17-hap', -1, 'index.ts 的调用形状:本机版本号(不带 v)对通道挑出的 tag(可带后缀)'],
+  ['nightly', 'v0.1.0', -1, '没有版本号的 tag 不许比任何版本大'],
+  ['nightly-2026.01.02', 'v0.1.0', -1, '第一个 - 起都是后缀:日期不是版本号'],
+  ['v0.2.14rc1', 'v0.2.13', 1, '每一段取开头的整数'],
+];
+for (const [a, b, want, why] of CMP_ROWS) {
+  test(`cmpVersion(UPD3):${a} 对 ${b} → ${want}(${why})`, () => {
+    assert.equal(cmpVersion(a, b), want);
+  });
+}
+
+/** 2026-01-02 的 atomgit 真实列表(匿名只读抓取):按创建时间倒序 5 个 release,每个带 4 个源码包
+ *  (没有 size 字段)+ 安装包 + HAP(两个还带离线包);四个 -hap release 带的安装包是旧的 0.2.12。 */
+const atomgitRelease = (tag, extra) => ({
+  tag_name: tag,
+  body: 'notes',
+  assets: [
+    ...['zip', 'tar.gz', 'tar.bz2', 'tar'].map((ext) => ({ name: `${tag}.${ext}`, browser_download_url: `https://raw.atomgit.com/hongfu/hmh-desktop/archive/refs/heads/${tag}.${ext}` })),
+    ...extra.map(([name, size]) => ({ name, browser_download_url: `https://atomgit.com/hongfu/hmh-desktop/releases/download/${tag}/${name}`, size })),
+  ],
+});
+const REAL_ATOMGIT_LIST = [
+  atomgitRelease('v0.2.18', [['HMH-Desktop-Setup-0.2.18.exe', 112973401], ['HMH-OHOS-0.2.18.hap', 3893757]]),
+  atomgitRelease('v0.2.17-hap', [['HMH-Desktop-Setup-0.2.12.exe', 112184490], ['HMH-OHOS-0.2.17.hap', 836434]]),
+  atomgitRelease('v0.2.16-hap', [['HMH-Desktop-Setup-0.2.12.exe', 112184490], ['hmh-offline-bundle.tar.gz', 41445804], ['HMH-OHOS-0.2.16.hap', 248005]]),
+  atomgitRelease('v0.2.15-hap', [['HMH-Desktop-Setup-0.2.12.exe', 112184490], ['hmh-offline-bundle.tar.gz', 41568568], ['HMH-OHOS-0.2.15.hap', 785157]]),
+  atomgitRelease('v0.2.14-hap', [['HMH-Desktop-Setup-0.2.12.exe', 112184490], ['HMH-OHOS-0.2.14.hap', 785976]]),
+];
+
+test('normalizeRelease(UPD3):atomgit 真实列表(2026-01-02)→ 最新是 v0.2.18,安装包是 0.2.18 的,不是 -hap release 里那个旧的 0.2.12', () => {
+  const rel = normalizeRelease(REAL_ATOMGIT_LIST);
+  assert.equal(rel.tag_name, 'v0.2.18');
+  assert.equal(pickInstallerAsset(rel.assets).name, 'HMH-Desktop-Setup-0.2.18.exe');
+  assert.equal(rel.assets.length, 6, '资产原样带出来(4 个源码包 + 安装包 + HAP)');
+});
+
+test('normalizeRelease(UPD3):tag 最大的是只有 HAP 的 v0.2.20-hap → 挑带安装包的 v0.2.19(只发 HAP 的高位版本挡不住带 exe 的那一版)', () => {
+  const list = [
+    { no_tag: 1 }, 'junk',
+    atomgitRelease('v0.2.20-hap', [['HMH-OHOS-0.2.20.hap', 800000]]),
+    atomgitRelease('v0.2.19', [['HMH-Desktop-Setup-0.2.19.exe', 112184490], ['HMH-OHOS-0.2.19.hap', 800000]]),
+    atomgitRelease('v0.2.18-hap', [['HMH-Desktop-Setup-0.2.18.exe', 112973401], ['HMH-OHOS-0.2.18.hap', 3893757]]),
+  ];
+  const rel = normalizeRelease(list);
+  assert.equal(rel.tag_name, 'v0.2.19');
+  assert.equal(pickInstallerAsset(rel.assets).name, 'HMH-Desktop-Setup-0.2.19.exe');
+});
+
+test('normalizeRelease(UPD3):全都没有安装包 → 仍挑 tag 最大者,不返回 null(「没有安装包」由后面的安装包挑选去报)', () => {
+  const hapOnly = (tag) => atomgitRelease(tag, [[`HMH-OHOS-${tag.slice(1)}.hap`, 800000]]);
+  const rel = normalizeRelease([hapOnly('v0.2.10-hap'), hapOnly('v0.2.9-hap'), hapOnly('v0.2.12-hap'), hapOnly('v0.2.11-hap')]);
+  assert.equal(rel.tag_name, 'v0.2.12-hap', '最大的 tag 既不在列表开头也不在末尾');
+  assert.equal(pickInstallerAsset(rel.assets), null);
+});
+
+test('normalizeRelease(UPD3):GitHub /releases/latest 的单个对象照旧 —— 没有安装包也原样返回,不被「优先带安装包」丢掉', () => {
+  const rel = normalizeRelease({ tag_name: 'v0.2.20', body: 'notes', assets: [{ name: 'HMH-OHOS-0.2.20.hap', browser_download_url: 'u1', size: 800000 }] });
+  assert.equal(rel.tag_name, 'v0.2.20');
+  assert.equal(pickInstallerAsset(rel.assets), null);
 });
 
 test('pickInstallerAsset:HMH-Desktop-Setup-*.exe 精确优先,兜底任意 .exe;无则 null', () => {

@@ -17,8 +17,11 @@ import { setupText } from '../model/ProviderSetupText'
 import { KEY } from '../model/Cmdk'
 import { LucideIcon } from '../components/LucideIcon'
 import { ProviderSetup, dispatchSetup, setupState } from '../components/ProviderSetup'
-import { tipScheduleId, tipHide, tipHover } from '../components/Tooltip'
+import { TipAnchor, tipScheduleId, tipHide, tipHover } from '../components/Tooltip'
 import { bundleManager } from '@kit.AbilityKit'
+
+/** 页头实高:padding 8 + 页签 36 + 8(见 build 里的页头注释)。面板高度 = 它 + 滚动区内容实高(POL1b,Windows .settings-panel height auto) */
+const SHEET_HEAD_H: number = 52
 
 /** 分段控件参数(单对象参数 → 参数变化触发 @Builder 重建) */
 interface SegOpts {
@@ -72,6 +75,8 @@ export struct SettingsPage {
   @State providerAdding: boolean = false
   /** 保存模型服务之后的那一句(成功 / 失败都走它;Windows providerHint, role=status) */
   @State pvMsg: string = ''
+  /** 设置页滚动区的控制器:点「添加模型服务」之后把表单滚进视野(revealProviderForm) */
+  private scroller: Scroller = new Scroller()
   @State tab: string = 'general'
   @State tabHover: number = -1
   @State licOpen: string = ''
@@ -231,7 +236,7 @@ export struct SettingsPage {
       return
     }
     this.store.api().getJson<Object>('/api/state').then((_st: Object) => {
-      this.store.startSse('')
+      this.store.resumeActive()
     }).catch((e: object) => {
       this.store.markHostUnreachable('unreachable: ' + JSON.stringify(e).slice(0, 120))
     })
@@ -283,6 +288,26 @@ export struct SettingsPage {
    *  故不能依赖冒泡到 Index onRootKey / 面板根 panelKey。Windows 行为: 设置开着时 Esc / Ctrl+, 在输入框内亦生效(App.tsx L707-738)。
    *  修饰键本地跟踪 Down/Up(注入键不带修饰位图), 与平台位图取 OR。普通字符键返回 false 保持输入框自身行为。 */
   private inputCtrlHeld: boolean = false
+
+  /** 把刚展开的「添加模型服务」表单滚进视野(Windows: 表单展开后 scrollIntoView({ block: 'start' }), 留 16 的边):
+   *  表单顶部(pv-setup)离滚动区(p-settings-scroll)顶部不到 16 就不动;到了就滚到「顶部 + 16」(滚动区自己会停在内容的底边)。
+   *  只在展开的这一次做, 用户自己滚动时不打扰。 */
+  private revealProviderForm(): void {
+    const form = TipAnchor.byId('pv-setup')
+    const box = TipAnchor.byId('p-settings-scroll')
+    if (form === null || box === null) {
+      return
+    }
+    const delta = form.y - box.y - 16
+    if (delta <= 0) {
+      return
+    }
+    try {
+      this.scroller.scrollTo({ xOffset: 0, yOffset: this.scroller.currentOffset().yOffset + delta })
+    } catch (e) {
+      // 滚不动(节点还没出来 / 已经卸载)就算了
+    }
+  }
 
   private inputKey(e: KeyEvent): boolean {
     const code = e.keyCode
@@ -580,7 +605,7 @@ export struct SettingsPage {
       .id('p-settings-tabs')   // O3-13 parity: 设置页签条
 
       // 主体(Windows .sheet-body: padding 14, 组间 14; 可滚动)
-      Scroll() {
+      Scroll(this.scroller) {
         Column({ space: 14 }) {
 
           if (this.tab === 'general') {
@@ -891,6 +916,8 @@ export struct SettingsPage {
                   // Windows App.tsx L104 setProviderAdding:开始添加 = 清掉上一次保存的那一句
                   this.providerAdding = true
                   this.pvMsg = ''
+                  // 表单画在按钮下面:等它挂上(下一帧)再滚进视野 —— 服务商列表长的时候露出来的只有几像素, 用户以为点了没反应
+                  setTimeout(() => { this.revealProviderForm() }, 120)
                 })
               }
               .width('100%')
@@ -975,11 +1002,20 @@ export struct SettingsPage {
         .padding(14)
         .alignItems(HorizontalAlign.Start)
         .id('p-settings-' + this.tab)   // O3-13 parity: 当前设置页
+        // POL1b(Windows .settings-panel height auto):把「页头 + 内容」的实高报给 Index 的 sheetH();切页签 / 语言切换后内容变了会再报。
+        //   update 周期里 Area 可能是 NaN → 守卫;滚动的子节点不受滚动区高度约束,这里量到的就是内容自然高(含四周 14 内边距)。
+        .onAreaChange((_o: Area, n: Area): void => {
+          const h = Number(n.height)
+          if (Number.isFinite(h) && h > 0) {
+            AppStorage.setOrCreate('settingsInnerH', SHEET_HEAD_H + Math.round(h))
+          }
+        })
       }
       .width('100%')
       .layoutWeight(1)
       .align(Alignment.Top)
       .scrollBar(BarState.Off)
+      .id('p-settings-scroll')   // 点「添加模型服务」之后量滚动区的位置用(revealProviderForm)
       .edgeEffect(EdgeEffect.Spring)
       .backgroundColor(this.tc(Th.c.bgGrouped))
     }

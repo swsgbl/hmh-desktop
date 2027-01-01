@@ -9,6 +9,7 @@ import { ForgePanel } from '../ForgePanel.tsx';
 import type { BridgeState, DiffDto, FsListDto, WorkspaceDto } from '../bridge.ts';
 import type { Strings } from '../i18n.ts';
 import { Icon, type IconName } from '../icons.tsx';
+import { wsRemoveControl } from '../workspace-remove.ts';
 import { PopupButton } from '../ui/Menu.tsx';
 import { IconTabs } from '../ui/controls.tsx';
 import { useToast } from '../ui/Toast.tsx';
@@ -46,6 +47,9 @@ export interface InspectorProps {
     wsAddPath: string;
     setWsAddPath: (v: string) => void;
     addWorkspace: () => void;
+    removeWorkspace: (id: string) => void;
+    /** 「文件」页签的工作区弹出钮每次打开前重拉一次列表(POL3)。 */
+    reloadWorkspaces: () => void;
     browse: () => void;
     load: (path: string) => void;
     path: string;
@@ -157,7 +161,7 @@ function FilesPane({ p }: { p: InspectorProps }): ReactElement {
       {ws !== null && (
         <div className="ws-picker">
           <Group heading={D.groupWorkspace}>
-            <Row k={D.workspace} v={<PopupButton ariaLabel={D.wsSelectAria} tip={D.wsPickerTip} value={ws.current} options={ws.items.map((w) => ({ value: w.id, label: w.name }))} onChange={(id) => f.useWorkspace(id)} testId="ws-select" />} />
+            <Row k={D.workspace} v={<PopupButton ariaLabel={D.wsSelectAria} tip={D.wsPickerTip} value={ws.current} onOpen={f.reloadWorkspaces} options={ws.items.map((w) => ({ value: w.id, label: w.name, remove: wsRemoveControl(D, w.name, w.id === ws.current, () => f.removeWorkspace(w.id)) }))} onChange={(id) => f.useWorkspace(id)} testId="ws-select" />} />
             <div className="ws-add-row">
               <input className="text-field ws-add" placeholder={D.addWsPh} value={f.wsAddPath} onChange={(e) => f.setWsAddPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); f.addWorkspace(); } }} aria-label={D.addWsAria} />
               <Tip label={D.browseAria}>
@@ -169,10 +173,10 @@ function FilesPane({ p }: { p: InspectorProps }): ReactElement {
       )}
       <Group heading={D.tabFiles} className="fs-browser">
         <div className="fs-crumbs">
+          <span className="fs-path">{f.path === '' ? D.wsRoot : f.path}</span>
           <Tip label={D.parent}>
             <button type="button" className="btn ghost sm fs-up" onClick={() => f.load(f.data?.parent ?? '')} disabled={f.data === null || f.data.parent === ''} aria-label={D.parent}><Icon name="arrow-up" size={12} />{D.parent}</button>
           </Tip>
-          <span className="fs-path">{f.path === '' ? D.wsRoot : f.path}</span>
         </div>
         <div className="fs-list" data-testid="fs-list">
           {(f.data?.dirs ?? []).map((d) => (

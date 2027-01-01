@@ -187,10 +187,13 @@ test('FIX-19 #4 demo mode: composer has no demo placeholder branch and comp.phDe
   const i18n = readFileSync(new URL('../entry/src/main/ets/model/I18n.ets', import.meta.url), 'utf8')
   assert.equal(composer.includes('comp.phDemo'), false, 'Composer.placeholder() must not branch on demo')
   assert.equal(i18n.includes('comp.phDemo'), false, 'comp.phDemo removed from zh and en')
-  // placeholder order stays Windows L57: noSession -> busy -> enterSends
+  // placeholder order stays Windows L57: busy -> enterSends. POL1d (2027-01-01, Windows 58d9266): with no session the composer
+  // is enabled and sending starts the session, so the no-session placeholder is gone from the composer and from i18n
   const body = composer.slice(composer.indexOf('private placeholder(): string {'))
-  const iNo = body.indexOf('comp.phNoSession'), iBusy = body.indexOf('comp.phBusy'), iEnter = body.indexOf('comp.phEnterSend')
-  assert.ok(iNo >= 0 && iBusy > iNo && iEnter > iBusy, 'placeholder order noSession > busy > enterSends')
+  const iBusy = body.indexOf('comp.phBusy'), iEnter = body.indexOf('comp.phEnterSend')
+  assert.equal(composer.includes("'comp.phNoSession'"), false, 'POL1d: no "create a session first" placeholder in the composer')
+  assert.equal(i18n.includes("'comp.phNoSession'"), false, 'comp.phNoSession removed from zh and en')
+  assert.ok(iBusy >= 0 && iEnter > iBusy, 'placeholder order busy > enterSends')
 })
 
 test('FIX-19 #5 .ets DemoRuntime artifact.created payload is nested (Reducer pay(extra,artifact) reads it)', () => {
